@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 
 import type { Locale } from "~/language/i18n.config";
+import { getLanguage, ts } from "~/language/languages";
+import { langMaps } from "~/language/langMaps";
 import { localePath } from "~/lib/seo-url";
 
 import { TrashRecipeList } from "../../../recipes/_components/TrashRecipeList";
@@ -28,7 +30,11 @@ export default async function UserRecipesTrashPage({
     redirect(localePath(lang, `/${userId}/recipes`));
   }
 
-  const displayName = await getUserDisplayName(userId);
+  const langObj = await getLanguage(lang);
+  const displayName = await getUserDisplayName(
+    userId,
+    ts(langObj, langMaps.people.unknownName),
+  );
   if (!displayName) {
     redirect(localePath(lang, "/recipes"));
   }

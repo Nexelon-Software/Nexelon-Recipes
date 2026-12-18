@@ -237,22 +237,24 @@ export function RecipeList({
           />
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Select
-            value={sort}
-            onValueChange={(value) => {
-              if (!isRecipeListSort(value)) return;
-              setSortPreference({ userId: currentUserId, value });
-              if (currentUserId) writeRecipeListSort(currentUserId, value);
-            }}
-          >
-            <SelectTrigger aria-label={t(lang.recipes.sort.label)} className="w-auto">
-              <SelectValue>{sortLabels[sort]}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="latest">{sortLabels.latest}</SelectItem>
-              <SelectItem value="favorites">{sortLabels.favorites}</SelectItem>
-            </SelectContent>
-          </Select>
+          {currentUserId ? (
+            <Select
+              value={sort}
+              onValueChange={(value) => {
+                if (!isRecipeListSort(value)) return;
+                setSortPreference({ userId: currentUserId, value });
+                writeRecipeListSort(currentUserId, value);
+              }}
+            >
+              <SelectTrigger aria-label={t(lang.recipes.sort.label)} className="w-auto">
+                <SelectValue>{sortLabels[sort]}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="latest">{sortLabels.latest}</SelectItem>
+                <SelectItem value="favorites">{sortLabels.favorites}</SelectItem>
+              </SelectContent>
+            </Select>
+          ) : null}
           <RecipeListLayoutSwitcher
             layout={layout}
             onLayoutChange={handleLayoutChange}

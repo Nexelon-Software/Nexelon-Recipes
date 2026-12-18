@@ -32,9 +32,17 @@ export async function getRecipesPageContext(lang: Locale) {
   };
 }
 
-export async function getUserDisplayName(userId: string): Promise<string | null> {
+/**
+ * Public display name of any user, safe to render to other visitors: never the
+ * e-mail. Returns `null` when the user does not exist, `unknownName` when the
+ * name is blank.
+ */
+export async function getUserDisplayName(
+  userId: string,
+  unknownName: string,
+): Promise<string | null> {
   const [dbUser] = await db
-    .select({ name: userTable.name, email: userTable.email })
+    .select({ name: userTable.name })
     .from(userTable)
     .where(eq(userTable.id, userId))
     .limit(1);
@@ -43,5 +51,5 @@ export async function getUserDisplayName(userId: string): Promise<string | null>
     return null;
   }
 
-  return dbUser.name?.trim() || dbUser.email?.trim() || null;
+  return dbUser.name.trim() || unknownName;
 }

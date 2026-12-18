@@ -136,7 +136,6 @@ function useRecipeListItemData(
   const author = recipe.createdBy;
   const authorDisplayName = author
     ? author.name?.trim() ||
-      author.email?.trim() ||
       t(lang.people.unknownName)
     : null;
   const authorHref = author
