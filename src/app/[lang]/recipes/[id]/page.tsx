@@ -18,6 +18,7 @@ import { api } from "~/trpc/server";
 import { DeleteRecipeButton } from "../_components/DeleteRecipeButton";
 import { CopyRecipeLinkButton } from "../_components/CopyRecipeLinkButton";
 import { ExportRecipeButton } from "../_components/ExportRecipeButton";
+import { RecipeFavoriteButton } from "../_components/RecipeFavoriteButton";
 import { RecipeAuthorLink } from "../_components/RecipeAuthorLink";
 import { RecipeDetailSectionCard } from "../_components/RecipeDetailSectionCard";
 import { RecipesAppShell } from "../_components/RecipesAppShell";
@@ -124,6 +125,7 @@ export default async function RecipeDetailPage({
             ) : null}
             {isOwner ? (
               <>
+                <RecipeFavoriteButton recipeId={recipe.id} />
                 <ExportRecipeButton recipe={recipeDetailToRecipeInput(recipe)} />
                 <Link
                   href={localePath(lang, `/recipes/${recipe.id}/edit`)}

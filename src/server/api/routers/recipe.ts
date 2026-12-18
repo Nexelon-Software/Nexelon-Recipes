@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import {
@@ -9,6 +9,7 @@ import {
 } from "~/server/api/trpc";
 import type { db } from "~/server/db";
 import {
+  recipeFavorites,
   recipeIngredients,
   recipeNutrition,
   recipes,
@@ -397,6 +398,78 @@ export const recipeRouter = createTRPCRouter({
       }
 
       return recipe;
+    }),
+
+  getFavorite: protectedProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const userId = ctx.session.user.id;
+      const [recipe] = await ctx.db
+        .select({
+          isFavorite: sql<boolean>`${recipeFavorites.recipeId} is not null`,
+        })
+        .from(recipes)
+        .leftJoin(
+          recipeFavorites,
+          and(
+            eq(recipeFavorites.recipeId, recipes.id),
+            eq(recipeFavorites.userId, userId),
+          ),
+        )
+        .where(
+          and(
+            eq(recipes.id, input.id),
+            eq(recipes.createdById, userId),
+            eq(recipes.deleted, false),
+          ),
+        );
+
+      if (!recipe) {
+        throw new TRPCError({ code: "NOT_FOUND" });
+      }
+
+      return recipe;
+    }),
+
+  setFavorite: protectedProcedure
+    .input(z.object({ id: z.number().int().positive(), isFavorite: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      const userId = ctx.session.user.id;
+      await ctx.db.transaction(async (tx) => {
+        const [recipe] = await tx
+          .select({ id: recipes.id })
+          .from(recipes)
+          .where(
+            and(
+              eq(recipes.id, input.id),
+              eq(recipes.createdById, userId),
+              eq(recipes.deleted, false),
+            ),
+          )
+          .for("update");
+
+        if (!recipe) {
+          throw new TRPCError({ code: "NOT_FOUND" });
+        }
+
+        if (input.isFavorite) {
+          await tx
+            .insert(recipeFavorites)
+            .values({ userId, recipeId: recipe.id })
+            .onConflictDoNothing();
+        } else {
+          await tx
+            .delete(recipeFavorites)
+            .where(
+              and(
+                eq(recipeFavorites.userId, userId),
+                eq(recipeFavorites.recipeId, recipe.id),
+              ),
+            );
+        }
+      });
+
+      return { isFavorite: input.isFavorite };
     }),
 
   create: protectedProcedure

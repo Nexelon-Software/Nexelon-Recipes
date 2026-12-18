@@ -281,7 +281,10 @@
       "saving": "Saving…",
       "deleting": "Deleting…",
       "copyLink": "Copy link",
-      "linkCopied": "Link copied"
+      "linkCopied": "Link copied",
+      "favorite": "Favorite recipe",
+      "favoriteLoadFailed": "Could not load the favorite status.",
+      "favoriteSaveFailed": "Could not save the favorite status. Try again."
     },
     "form": {
       "createTitle": "Create recipe",

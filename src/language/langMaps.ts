@@ -284,6 +284,9 @@ export const langMaps = {
       deleting: "recipes.actions.deleting",
       copyLink: "recipes.actions.copyLink",
       linkCopied: "recipes.actions.linkCopied",
+      favorite: "recipes.actions.favorite",
+      favoriteLoadFailed: "recipes.actions.favoriteLoadFailed",
+      favoriteSaveFailed: "recipes.actions.favoriteSaveFailed",
     },
     form: {
       createTitle: "recipes.form.createTitle",
