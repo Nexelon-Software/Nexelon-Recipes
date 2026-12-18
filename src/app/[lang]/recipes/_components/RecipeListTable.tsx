@@ -13,6 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
+import { recipeListAuthorName } from "~/lib/recipe-list-author-name";
 import { localePath } from "~/lib/seo-url";
 import { cn } from "~/lib/utils";
 import useTranslation from "~/language/useTranslation";
@@ -138,9 +139,7 @@ export function RecipeListTable({
               : t(lang.recipes.visibility.private);
           const author = recipe.createdBy;
           const authorDisplayName = author
-            ? author.name?.trim() ||
-              author.email?.trim() ||
-              t(lang.people.unknownName)
+            ? recipeListAuthorName(author, t(lang.people.unknownName))
             : null;
 
           return (

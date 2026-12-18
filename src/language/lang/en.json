@@ -158,6 +158,9 @@
     "searchLabel": "Search",
     "searchPlaceholder": "Search by name, ingredient, tag…",
     "noResults": "No recipes match your filters.",
+    "pageLoading": "Loading more recipes…",
+    "pageLoadError": "Recipes could not be loaded.",
+    "pageRetry": "Try again",
     "sort": {
       "label": "Sort recipes",
       "latest": "Latest",

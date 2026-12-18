@@ -25,6 +25,7 @@ export default async function RecipesPage({
       userId={userId}
     >
       <RecipeList
+        paginatePublic
         currentUserId={userId}
         displayName=""
         pageTitle={ts(langObj, langMaps.recipes.title)}

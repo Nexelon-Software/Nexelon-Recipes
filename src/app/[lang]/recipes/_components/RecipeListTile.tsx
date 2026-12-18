@@ -18,6 +18,7 @@ import {
   CardContent,
   CardFooter,
 } from "~/components/ui/card";
+import { recipeListAuthorName } from "~/lib/recipe-list-author-name";
 import { localePath } from "~/lib/seo-url";
 import type { RecipeListLayoutId } from "~/lib/recipe-list-layout";
 import { cn } from "~/lib/utils";
@@ -26,7 +27,11 @@ import type { RouterOutputs } from "~/trpc/react";
 
 import { RecipeAuthorLink } from "./RecipeAuthorLink";
 
-export type RecipeListItem = RouterOutputs["recipe"]["list"][number] & {
+type CollectionRecipe = RouterOutputs["recipe"]["list"][number];
+type CollectionAuthor = CollectionRecipe["createdBy"];
+
+export type RecipeListItem = Omit<CollectionRecipe, "createdBy"> & {
+  createdBy: Omit<CollectionAuthor, "email"> & Pick<Partial<CollectionAuthor>, "email">;
   isFavorite?: boolean;
 };
 
@@ -135,9 +140,7 @@ function useRecipeListItemData(
 
   const author = recipe.createdBy;
   const authorDisplayName = author
-    ? author.name?.trim() ||
-      author.email?.trim() ||
-      t(lang.people.unknownName)
+    ? recipeListAuthorName(author, t(lang.people.unknownName))
     : null;
   const authorHref = author
     ? localePath(locale, `/${author.id}/recipes`)
