@@ -19,6 +19,7 @@ import useTranslation from "~/language/useTranslation";
 
 import {
   recipeBreadcrumb,
+  RecipeFavoriteMarker,
   RecipeVisibilityMarker,
   totalMinutes,
   type RecipeListItem,
@@ -151,9 +152,10 @@ export function RecipeListTable({
                 <div className="flex flex-wrap items-center gap-2">
                   <Link
                     href={detailHref}
-                    className="hover:underline font-medium"
+                    className="inline-flex items-baseline gap-1.5 font-medium hover:underline"
                   >
-                    {recipe.name}
+                    <span>{recipe.name}</span>
+                    {recipe.isFavorite ? <RecipeFavoriteMarker /> : null}
                   </Link>
                   {showVisibility ? (
                     <RecipeVisibilityMarker

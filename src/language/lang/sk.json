@@ -162,6 +162,11 @@
     "searchLabel": "Hľadať",
     "searchPlaceholder": "Hľadaj podľa názvu, ingrediencie, štítku…",
     "noResults": "Žiadne recepty nezodpovedajú filtrom.",
+    "sort": {
+      "label": "Zoradiť recepty",
+      "latest": "Najnovšie",
+      "favorites": "Obľúbené"
+    },
     "list": {
       "minutes": "{minutes} min"
     },

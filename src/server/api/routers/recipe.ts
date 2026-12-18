@@ -400,6 +400,29 @@ export const recipeRouter = createTRPCRouter({
       return recipe;
     }),
 
+  listFavoriteIds: protectedProcedure
+    .input(z.object({ viewerId: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      const userId = ctx.session.user.id;
+      if (input.viewerId !== userId) {
+        throw new TRPCError({ code: "FORBIDDEN" });
+      }
+
+      const rows = await ctx.db
+        .select({ id: recipes.id })
+        .from(recipeFavorites)
+        .innerJoin(recipes, eq(recipes.id, recipeFavorites.recipeId))
+        .where(
+          and(
+            eq(recipeFavorites.userId, userId),
+            eq(recipes.createdById, userId),
+            eq(recipes.deleted, false),
+          ),
+        );
+
+      return rows.map(({ id }) => id);
+    }),
+
   getFavorite: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
