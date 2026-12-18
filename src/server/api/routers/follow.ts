@@ -180,8 +180,11 @@ export const followRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       const sessionUserId = ctx.session.user.id;
       const search = input.search?.trim();
-      const hasSearch = Boolean(search && search.length >= 3);
-      const pattern = hasSearch ? `%${search}%` : undefined;
+      // Escape LIKE wildcards so `%`, `_` and `\` in the search are literal.
+      const literal =
+        search && search.length >= 3
+          ? search.replace(/[\\%_]/g, "\\$&")
+          : undefined;
 
       const users = await ctx.db
         .select({
@@ -193,8 +196,10 @@ export const followRouter = createTRPCRouter({
         .where(
           and(
             ne(user.id, sessionUserId),
-            hasSearch && pattern
-              ? or(ilike(user.name, pattern), ilike(user.email, pattern))
+            // Name matches partially; e-mail only as the whole address, so
+            // other people's addresses cannot be guessed piece by piece.
+            literal
+              ? or(ilike(user.name, `%${literal}%`), ilike(user.email, literal))
               : undefined,
           ),
         )
