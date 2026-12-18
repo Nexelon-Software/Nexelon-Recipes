@@ -1,12 +1,26 @@
 "use client";
 
-import { keepPreviousData } from "@tanstack/react-query";
+import { keepPreviousData, skipToken } from "@tanstack/react-query";
 import { ChefHat } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { buttonVariants } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
+import {
+  isRecipeListSort,
+  prepareRecipeList,
+  readRecipeListSort,
+  type RecipeListSort,
+  writeRecipeListSort,
+} from "~/lib/recipe-list-sort";
 import { localePath } from "~/lib/seo-url";
 import {
   DEFAULT_RECIPE_LIST_LAYOUT,
@@ -60,6 +74,19 @@ export function RecipeList({
     DEFAULT_RECIPE_LIST_LAYOUT,
   );
   const [layoutMounted, setLayoutMounted] = useState(false);
+  const [sortPreference, setSortPreference] = useState<{
+    userId: string | null;
+    value: RecipeListSort;
+  }>();
+  const sort =
+    sortPreference?.userId === currentUserId ? sortPreference.value : "latest";
+
+  useEffect(() => {
+    setSortPreference({
+      userId: currentUserId,
+      value: currentUserId ? readRecipeListSort(currentUserId) : "latest",
+    });
+  }, [currentUserId]);
 
   useEffect(() => {
     const stored = readStoredRecipeListLayout();
@@ -85,12 +112,21 @@ export function RecipeList({
     return () => clearTimeout(timer);
   }, [search]);
 
-  const { data: recipes = [], isLoading } = api.recipe.list.useQuery(
+  const { data: results = [], isLoading } = api.recipe.list.useQuery(
     profileUserId
       ? { search: querySearch, userId: profileUserId }
       : { search: querySearch },
     { placeholderData: keepPreviousData },
   );
+  const { data: favoriteIds = [] } = api.recipe.listFavoriteIds.useQuery(
+    currentUserId ? { viewerId: currentUserId } : skipToken,
+    { refetchOnMount: "always" },
+  );
+  const recipes = prepareRecipeList(results, currentUserId, favoriteIds, sort);
+  const sortLabels = {
+    latest: t(lang.recipes.sort.latest),
+    favorites: t(lang.recipes.sort.favorites),
+  };
 
   const activeLayout = layoutMounted ? layout : DEFAULT_RECIPE_LIST_LAYOUT;
   const showVisibility = Boolean(
@@ -200,11 +236,29 @@ export function RecipeList({
             aria-label={t(lang.recipes.searchLabel)}
           />
         </div>
-        <RecipeListLayoutSwitcher
-          layout={layout}
-          onLayoutChange={handleLayoutChange}
-          mounted={layoutMounted}
-        />
+        <div className="flex flex-wrap items-center gap-3">
+          <Select
+            value={sort}
+            onValueChange={(value) => {
+              if (!isRecipeListSort(value)) return;
+              setSortPreference({ userId: currentUserId, value });
+              if (currentUserId) writeRecipeListSort(currentUserId, value);
+            }}
+          >
+            <SelectTrigger aria-label={t(lang.recipes.sort.label)} className="w-auto">
+              <SelectValue>{sortLabels[sort]}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="latest">{sortLabels.latest}</SelectItem>
+              <SelectItem value="favorites">{sortLabels.favorites}</SelectItem>
+            </SelectContent>
+          </Select>
+          <RecipeListLayoutSwitcher
+            layout={layout}
+            onLayoutChange={handleLayoutChange}
+            mounted={layoutMounted}
+          />
+        </div>
       </div>
 
       {renderContent()}

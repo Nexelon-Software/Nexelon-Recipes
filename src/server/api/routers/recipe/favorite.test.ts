@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { eq } from "drizzle-orm";
+import { drizzle as drizzleProxy } from "drizzle-orm/pg-proxy";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 
@@ -9,6 +10,44 @@ import type { createTRPCContext } from "~/server/api/trpc";
 import * as schema from "~/server/db/schema";
 
 type Context = Awaited<ReturnType<typeof createTRPCContext>>;
+
+function configureFixtureEnvironment() {
+  process.env.DATABASE_URL = "postgres://fixture:fixture@127.0.0.1:1/fixture";
+  process.env.BETTER_AUTH_SECRET = "recipe-favorites-test-only-secret-123456";
+  process.env.GOOGLE_CLIENT_ID = "recipe-favorites-test";
+  process.env.GOOGLE_CLIENT_SECRET = "recipe-favorites-test";
+  process.env.NEXT_PUBLIC_SERVER_URL = "http://localhost:3000";
+}
+
+void test("favorite IDs require a matching session and query only active recipes owned by it", async () => {
+  configureFixtureEnvironment();
+  const { recipeRouter } = await import("../recipe");
+  let queries = 0;
+  const db = drizzleProxy((query, params) => {
+    queries++;
+    assert.match(query, /"drizzle_recipe"\."id" = "drizzle_recipe_favorites"\."recipeId"/);
+    assert.match(query, /"drizzle_recipe_favorites"\."userId" = \$1/);
+    assert.match(query, /"drizzle_recipe"\."createdById" = \$2/);
+    assert.match(query, /"drizzle_recipe"\."deleted" = \$3/);
+    assert.deepEqual(params, ["owner", "owner", false]);
+    return Promise.resolve({ rows: [[1], [3]] });
+  });
+  const caller = (userId?: string) =>
+    recipeRouter.createCaller({
+      // The proxy exercises Drizzle query generation without a connection.
+      db: db as unknown as Context["db"],
+      headers: new Headers(),
+      session: userId ? ({ user: { id: userId } } as Context["session"]) : null,
+    });
+  const input = { viewerId: "owner" };
+
+  await assert.rejects(caller().listFavoriteIds(input), { code: "UNAUTHORIZED" });
+  await assert.rejects(caller("other").listFavoriteIds(input), { code: "FORBIDDEN" });
+  assert.equal(queries, 0);
+  assert.deepEqual(await caller("owner").listFavoriteIds(input), [1, 3]);
+  assert.equal(queries, 1);
+});
+
 // Use a disposable loopback database named recipe_fixture. Before applying the
 // favorites migration, seed accounts owner and other, public recipe 1 owned by
 // owner (name and update date below), and soft-deleted recipe 2 owned by owner.
@@ -37,13 +76,7 @@ void test(
       assert.equal(resolve(instance.data_directory), resolve(testDirectory));
 
       // The application singleton is unused. All calls below receive the fixture DB.
-      process.env.DATABASE_URL =
-        "postgres://fixture:fixture@127.0.0.1:1/fixture";
-      process.env.BETTER_AUTH_SECRET =
-        "recipe-favorites-test-only-secret-123456";
-      process.env.GOOGLE_CLIENT_ID = "recipe-favorites-test";
-      process.env.GOOGLE_CLIENT_SECRET = "recipe-favorites-test";
-      process.env.NEXT_PUBLIC_SERVER_URL = "http://localhost:3000";
+      configureFixtureEnvironment();
       const { recipeRouter } = await import("../recipe");
       const db = drizzle(client, { schema });
       const caller = (userId?: string) =>

@@ -9,6 +9,7 @@ import {
   Globe,
   Lock,
   Pencil,
+  Star,
   Users,
 } from "lucide-react";
 import { buttonVariants } from "~/components/ui/button";
@@ -25,7 +26,19 @@ import type { RouterOutputs } from "~/trpc/react";
 
 import { RecipeAuthorLink } from "./RecipeAuthorLink";
 
-export type RecipeListItem = RouterOutputs["recipe"]["list"][number];
+export type RecipeListItem = RouterOutputs["recipe"]["list"][number] & {
+  isFavorite?: boolean;
+};
+
+export function RecipeFavoriteMarker() {
+  const { t, lang } = useTranslation();
+  return (
+    <>
+      <Star aria-hidden className="text-golden-spice size-4 shrink-0 fill-current" />
+      <span className="sr-only">{t(lang.recipes.actions.favorite)}</span>
+    </>
+  );
+}
 
 const difficultyColorClass = {
   easy: "text-success",
@@ -292,11 +305,13 @@ function RecipeMetaRow({
 function RecipeTitleBlock({
   detailHref,
   name,
+  isFavorite,
   breadcrumb,
   titleClassName,
 }: {
   detailHref: string;
   name: string;
+  isFavorite?: boolean;
   breadcrumb: string | null;
   titleClassName?: string;
 }) {
@@ -305,11 +320,12 @@ function RecipeTitleBlock({
       <Link href={detailHref} className="hover:underline min-w-0">
         <h2
           className={cn(
-            "line-clamp-2 leading-snug font-semibold",
-            titleClassName ?? "text-base",
+            "flex items-baseline gap-1.5 leading-snug font-semibold",
+            titleClassName ? "text-sm" : "text-base",
           )}
         >
-          {name}
+          <span className={titleClassName ?? "line-clamp-2"}>{name}</span>
+          {isFavorite ? <RecipeFavoriteMarker /> : null}
         </h2>
       </Link>
       {breadcrumb ? (
@@ -357,6 +373,7 @@ function RecipeListItemGrid({
         <RecipeTitleBlock
           detailHref={data.detailHref}
           name={recipe.name}
+          isFavorite={recipe.isFavorite}
           breadcrumb={data.breadcrumb}
         />
         {showAuthor && data.authorHref && data.authorDisplayName ? (
@@ -423,6 +440,7 @@ function RecipeListItemList({
           <RecipeTitleBlock
             detailHref={data.detailHref}
             name={recipe.name}
+            isFavorite={recipe.isFavorite}
             breadcrumb={data.breadcrumb}
           />
           {showAuthor && data.authorHref && data.authorDisplayName ? (
@@ -482,6 +500,7 @@ function RecipeListItemCompact({
           <RecipeTitleBlock
             detailHref={data.detailHref}
             name={recipe.name}
+            isFavorite={recipe.isFavorite}
             breadcrumb={data.breadcrumb}
             titleClassName="text-sm line-clamp-1"
           />

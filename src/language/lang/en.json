@@ -158,6 +158,11 @@
     "searchLabel": "Search",
     "searchPlaceholder": "Search by name, ingredient, tag…",
     "noResults": "No recipes match your filters.",
+    "sort": {
+      "label": "Sort recipes",
+      "latest": "Latest",
+      "favorites": "Favorites"
+    },
     "list": {
       "minutes": "{minutes} min"
     },

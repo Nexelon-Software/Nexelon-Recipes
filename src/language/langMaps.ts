@@ -160,6 +160,11 @@ export const langMaps = {
     searchLabel: "recipes.searchLabel",
     searchPlaceholder: "recipes.searchPlaceholder",
     noResults: "recipes.noResults",
+    sort: {
+      label: "recipes.sort.label",
+      latest: "recipes.sort.latest",
+      favorites: "recipes.sort.favorites",
+    },
     list: {
       minutes: "recipes.list.minutes",
     },
