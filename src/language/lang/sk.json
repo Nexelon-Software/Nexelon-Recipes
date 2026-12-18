@@ -285,7 +285,10 @@
       "saving": "Ukladám…",
       "deleting": "Odstraňujem…",
       "copyLink": "Kopírovať odkaz",
-      "linkCopied": "Odkaz skopírovaný"
+      "linkCopied": "Odkaz skopírovaný",
+      "favorite": "Obľúbený recept",
+      "favoriteLoadFailed": "Nepodarilo sa zistiť, či je recept obľúbený.",
+      "favoriteSaveFailed": "Zmenu sa nepodarilo uložiť. Skús to znova."
     },
     "form": {
       "createTitle": "Vytvoriť recept",

@@ -4,6 +4,7 @@ import {
   index,
   pgTable,
   pgTableCreator,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -257,6 +258,22 @@ export const userFollows = createTable(
       t.followingId,
     ),
   ],
+);
+
+export const recipeFavorites = createTable(
+  "recipe_favorites",
+  (d) => ({
+    userId: d
+      .text()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    recipeId: d
+      .integer()
+      .notNull()
+      .references(() => recipes.id, { onDelete: "cascade" }),
+    createdAt: d.timestamp({ withTimezone: true }).notNull().defaultNow(),
+  }),
+  (t) => [primaryKey({ columns: [t.userId, t.recipeId] })],
 );
 
 export const verification = pgTable("verification", {
