@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { drizzle } from "drizzle-orm/pg-proxy";
@@ -276,5 +276,53 @@ void test("the public procedure binds expected identity and the cursor to the se
     image: null,
   });
   assert.equal(ownerPage.items[0]?.isFavorite, true);
+  assert.equal(queries, 2);
+});
+
+void test("search with favorites qualifies the favorite lookup in the candidate query and keeps owned favorites first", async () => {
+  const qualifiedLookup =
+    /exists \(select 1 from "drizzle_recipe_favorites" where \("drizzle_recipe_favorites"\."recipeId" = "drizzle_recipe"\."id" and "drizzle_recipe_favorites"\."userId" = \$\d+ and "drizzle_recipe"\."createdById" = \$\d+\)\)/g;
+  let queries = 0;
+  const proxy = drizzle((query, params) => {
+    queries++;
+    // Without table names `"recipeId" = "id"` would bind `id` to the favorites
+    // table in a single-table select and silently match nothing.
+    assert.doesNotMatch(query, /"recipeId" = "id"|where "recipeId"/);
+    if (queries === 1) {
+      assert.doesNotMatch(query, /join/);
+      // Once in the select list and once in the order by.
+      assert.equal(query.match(qualifiedLookup)?.length, 2);
+      assert.match(
+        query,
+        /order by exists \([\s\S]+\) desc, "drizzle_recipe"\."updatedAt" desc/,
+      );
+      assert.equal(params.filter((value) => value === "owner").length, 4);
+      return Promise.resolve({
+        rows: [
+          [7, "Crème brûlée", timestamp, true],
+          [9, "Crème fraîche", timestamp, false],
+          [4, "Soup", timestamp, false],
+        ],
+      });
+    }
+
+    assert.match(query, /"drizzle_recipe"\."id" in \(\$\d+, \$\d+\)/);
+    assert.equal(query.match(qualifiedLookup)?.length, 1);
+    return Promise.resolve({ rows: [recipeRow(9), recipeRow(7, true)] });
+  }) as unknown as typeof db;
+
+  const page = await listPublicRecipePage(
+    proxy,
+    { sort: "favorites", search: "CREME", expectedViewerId: "owner" },
+    "owner",
+  );
+  assert.deepEqual(
+    page.items.map(({ id, isFavorite }) => [id, isFavorite]),
+    [
+      [7, true],
+      [9, false],
+    ],
+  );
+  assert.equal(page.nextCursor, undefined);
   assert.equal(queries, 2);
 });
