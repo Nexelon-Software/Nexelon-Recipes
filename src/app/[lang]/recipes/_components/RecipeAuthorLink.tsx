@@ -32,7 +32,7 @@ export function RecipeAuthorLink({
       href={href}
       className={cn(
         "hover:text-primary flex min-w-0 items-center gap-2 transition-colors hover:underline",
-        compact && "gap-1.5",
+        compact && "w-fit max-w-full gap-1.5",
       )}
       aria-label={ariaLabel}
       onClick={(event) => event.stopPropagation()}
