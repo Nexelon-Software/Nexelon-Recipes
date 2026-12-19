@@ -162,6 +162,9 @@
     "searchLabel": "Hľadať",
     "searchPlaceholder": "Hľadaj podľa názvu, ingrediencie, štítku…",
     "noResults": "Žiadne recepty nezodpovedajú filtrom.",
+    "pageLoading": "Načítavajú sa ďalšie recepty…",
+    "pageLoadError": "Recepty sa nepodarilo načítať.",
+    "pageRetry": "Skúsiť znova",
     "sort": {
       "label": "Zoradiť recepty",
       "latest": "Najnovšie",

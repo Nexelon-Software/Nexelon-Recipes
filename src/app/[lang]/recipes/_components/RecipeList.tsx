@@ -5,7 +5,7 @@ import { ChefHat } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
-import { buttonVariants } from "~/components/ui/button";
+import { Button, buttonVariants } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import {
   Select,
@@ -40,6 +40,7 @@ import {
 } from "./RecipeListTile";
 import { RecipeListTable, RecipeListTableSkeleton } from "./RecipeListTable";
 import { ExportUserRecipesButtons } from "./ExportUserRecipesButtons";
+import { usePublicRecipePages } from "./usePublicRecipePages";
 
 function listContainerClass(layout: RecipeListLayoutId): string {
   switch (layout) {
@@ -59,6 +60,7 @@ export function RecipeList({
   profileUserId,
   pageTitle,
   showCreate = false,
+  paginatePublic = false,
 }: {
   currentUserId: string | null;
   displayName: string;
@@ -66,6 +68,7 @@ export function RecipeList({
   pageTitle?: string;
   /** Show New recipe (own collection only). */
   showCreate?: boolean;
+  paginatePublic?: boolean;
 }) {
   const { t, lang, locale } = useTranslation();
   const [search, setSearch] = useState("");
@@ -113,16 +116,29 @@ export function RecipeList({
   }, [search]);
 
   const { data: results = [], isLoading } = api.recipe.list.useQuery(
-    profileUserId
-      ? { search: querySearch, userId: profileUserId }
-      : { search: querySearch },
+    paginatePublic ? skipToken : { search: querySearch, userId: profileUserId },
     { placeholderData: keepPreviousData },
   );
   const { data: favoriteIds = [] } = api.recipe.listFavoriteIds.useQuery(
-    currentUserId ? { viewerId: currentUserId } : skipToken,
+    !paginatePublic && currentUserId ? { viewerId: currentUserId } : skipToken,
     { refetchOnMount: "always" },
   );
-  const recipes = prepareRecipeList(results, currentUserId, favoriteIds, sort);
+  const trimmedSearch = search.trim();
+  const searchPending =
+    (trimmedSearch.length >= 3 ? trimmedSearch : undefined) !== querySearch;
+  const publicPages = usePublicRecipePages({
+    enabled: paginatePublic && (!currentUserId || sortPreference?.userId === currentUserId),
+    searchPending,
+    search: querySearch,
+    sort,
+    viewerId: currentUserId,
+  });
+  const recipes = paginatePublic
+    ? publicPages.recipes
+    : prepareRecipeList(results, currentUserId, favoriteIds, sort);
+  const loading = paginatePublic
+    ? searchPending || publicPages.isPending
+    : isLoading;
   const sortLabels = {
     latest: t(lang.recipes.sort.latest),
     favorites: t(lang.recipes.sort.favorites),
@@ -135,7 +151,7 @@ export function RecipeList({
   const showAuthor = !profileUserId;
 
   const renderContent = () => {
-    if (isLoading && recipes.length === 0) {
+    if (loading && recipes.length === 0) {
       if (activeLayout === "table") {
         return <RecipeListTableSkeleton />;
       }
@@ -149,6 +165,9 @@ export function RecipeList({
     }
 
     if (recipes.length === 0) {
+      if (paginatePublic && (publicPages.isError || publicPages.hasNextPage)) {
+        return null;
+      }
       return (
         <p className="text-muted-foreground py-12 text-center text-sm">
           {t(lang.recipes.noResults)}
@@ -264,6 +283,29 @@ export function RecipeList({
       </div>
 
       {renderContent()}
+      {paginatePublic && !searchPending && publicPages.isError ? (
+        <div className="flex flex-col items-center gap-2">
+          <p role="alert" className="text-muted-foreground text-sm">
+            {t(lang.recipes.pageLoadError)}
+          </p>
+          <Button
+            variant="outline"
+            disabled={publicPages.isFetching}
+            onClick={publicPages.retry}
+          >
+            {t(lang.recipes.pageRetry)}
+          </Button>
+        </div>
+      ) : null}
+      {paginatePublic && !searchPending && publicPages.hasNextPage ? (
+        <div ref={publicPages.sentinelRef} className="flex min-h-px justify-center">
+          {publicPages.isFetchingNextPage ? (
+            <p role="status" className="text-muted-foreground py-3 text-sm">
+              {t(lang.recipes.pageLoading)}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

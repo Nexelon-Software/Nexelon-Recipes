@@ -17,16 +17,14 @@ import {
   user,
 } from "~/server/db/schema";
 
+import {
+  listPublicRecipePage,
+  normalizeForSearch,
+  publicRecipePageInput,
+} from "./recipe/public-page";
 import { hasNutritionValues, RecipeInputSchema } from "./recipe/schemas";
 
 type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
-function normalizeForSearch(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLocaleLowerCase();
-}
 
 function withSortOrder<T extends { sortOrder?: number }>(
   items: T[],
@@ -334,6 +332,12 @@ export const recipeRouter = createTRPCRouter({
         normalizeForSearch(recipe.name).includes(needle),
       );
     }),
+
+  listPublicPage: publicProcedure
+    .input(publicRecipePageInput)
+    .query(({ ctx, input }) =>
+      listPublicRecipePage(ctx.db, input, ctx.session?.user.id ?? null),
+    ),
 
   listForExport: publicProcedure
     .input(z.object({ userId: z.string().min(1) }))
