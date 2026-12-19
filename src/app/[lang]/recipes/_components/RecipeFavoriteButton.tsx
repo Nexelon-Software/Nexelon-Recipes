@@ -15,6 +15,7 @@ export function RecipeFavoriteButton({ recipeId }: { recipeId: number }) {
       await utils.recipe.getFavorite.cancel({ id });
       utils.recipe.getFavorite.setData({ id }, result);
       await utils.recipe.listFavoriteIds.invalidate();
+      await utils.recipe.listPublicPage.invalidate();
     },
   });
 

@@ -2,9 +2,10 @@
 import { test } from "node:test";
 
 import { InfiniteQueryObserver, QueryClient } from "@tanstack/react-query";
+import { getQueryKey } from "@trpc/react-query";
 
 import { recipeListAuthorName } from "~/lib/recipe-list-author-name";
-import type { RouterInputs } from "~/trpc/react";
+import { api, type RouterInputs } from "~/trpc/react";
 
 import { createQueryClient } from "~/trpc/query-client";
 
@@ -268,6 +269,39 @@ void test("loaded pages survive the list unmounting and are not refetched while 
     }
   } finally {
     unmount();
+    client.clear();
+  }
+});
+
+void test("tRPC invalidation of the recipe router or the procedure reaches cached public pages", async () => {
+  const client = createQueryClient();
+  const pagesKey = publicRecipePageOptions(
+    { revision: 0, viewerId: "owner" },
+    { sort: "latest" },
+    () => Promise.resolve({ items: [], nextCursor: undefined }),
+  ).queryKey;
+  const cached = { pages: [], pageParams: [] };
+  const isInvalidated = () => client.getQueryState(pagesKey)?.isInvalidated;
+  try {
+    // `utils.recipe.invalidate()`, which every recipe mutation uses, and
+    // `utils.recipe.listPublicPage.invalidate()` build these filters.
+    for (const filterKey of [
+      getQueryKey(api.recipe),
+      getQueryKey(api.recipe.listPublicPage),
+    ]) {
+      client.setQueryData(pagesKey, cached);
+      assert.equal(isInvalidated(), false);
+      await client.invalidateQueries({ queryKey: filterKey });
+      assert.equal(isInvalidated(), true);
+    }
+
+    client.setQueryData(pagesKey, cached);
+    await client.invalidateQueries({
+      queryKey: getQueryKey(api.recipe.listFavoriteIds),
+    });
+    await client.invalidateQueries({ queryKey: getQueryKey(api.post) });
+    assert.equal(isInvalidated(), false);
+  } finally {
     client.clear();
   }
 });

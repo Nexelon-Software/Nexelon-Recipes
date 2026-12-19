@@ -21,7 +21,10 @@ type Cursor = RouterInputs["recipe"]["listPublicPage"]["cursor"];
 type Input = RouterInputs["recipe"]["listPublicPage"];
 type Page = RouterOutputs["recipe"]["listPublicPage"];
 
-const QUERY_ROOT = "public-recipe-pages";
+// The key starts with this procedure's tRPC path, so `utils.recipe.invalidate()`
+// and `utils.recipe.listPublicPage.invalidate()` also reach the cached pages
+// and no mutation has to know about this hook.
+const QUERY_PATH = ["recipe", "listPublicPage"] as const;
 
 /**
  * Query options for the public list. Every key carries the viewer, so one
@@ -34,7 +37,7 @@ export function publicRecipePageOptions(
   loadPage: (input: Input, signal: AbortSignal) => Promise<Page>,
 ) {
   return infiniteQueryOptions({
-    queryKey: [QUERY_ROOT, view, criteria] as const,
+    queryKey: [QUERY_PATH, { view, criteria }] as const,
     queryFn: ({ pageParam, signal }) =>
       loadPage(
         { ...criteria, cursor: pageParam, expectedViewerId: view.viewerId },
@@ -46,8 +49,8 @@ export function publicRecipePageOptions(
     // never across accounts, and not across sorts (the order would be wrong).
     placeholderData: (previousData, previousQuery) => {
       const previous = previousQuery?.queryKey;
-      return previous?.[1].viewerId === view.viewerId &&
-        previous[2].sort === criteria.sort
+      return previous?.[1].view.viewerId === view.viewerId &&
+        previous[1].criteria.sort === criteria.sort
         ? previousData
         : undefined;
     },
@@ -63,9 +66,9 @@ export function removeOtherViewersPages(
   viewerId: string | null,
 ) {
   client.removeQueries({
-    queryKey: [QUERY_ROOT],
+    queryKey: [QUERY_PATH],
     predicate: ({ queryKey }) =>
-      !partialMatchKey(queryKey, [QUERY_ROOT, { viewerId }]),
+      !partialMatchKey(queryKey, [QUERY_PATH, { view: { viewerId } }]),
   });
 }
 
@@ -177,7 +180,9 @@ export function usePublicRecipePages({
     ...pages,
     recipes,
     isError: isError || blocked,
-    isPending: pages.isPending && !blocked,
+    // Placeholder results are not an answer yet: an empty one must not read
+    // as "no results" while the new search loads.
+    isPending: (pages.isPending || isPlaceholderData) && !blocked,
     hasNextPage:
       hasNextPage && !isPlaceholderData && !blocked && !sessionMismatch,
     sentinelRef,
