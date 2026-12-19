@@ -155,7 +155,7 @@ void test("a session refresh cancels the previous account's page and uses a new 
   }
 });
 
-void test("public author labels use the localized fallback and personal collections retain their email fallback", () => {
+void test("author labels use the trimmed name or the localized fallback", () => {
   assert.equal(
     recipeListAuthorName({ name: "  Owner  " }, "Unknown user"),
     "Owner",
@@ -167,12 +167,5 @@ void test("public author labels use the localized fallback and personal collecti
   assert.equal(
     recipeListAuthorName({ name: null }, "Neznámy používateľ"),
     "Neznámy používateľ",
-  );
-  assert.equal(
-    recipeListAuthorName(
-      { name: "  ", email: " owner@example.test " },
-      "Unknown user",
-    ),
-    "owner@example.test",
   );
 });

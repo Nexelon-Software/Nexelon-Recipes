@@ -22,12 +22,15 @@ export default async function UserRecipesPage({
   const { session, loginPath, imageUrl, userId: currentUserId } =
     await getRecipesPageContext(lang);
 
-  const displayName = await getUserDisplayName(userId);
+  const langObj = await getLanguage(lang);
+  const displayName = await getUserDisplayName(
+    userId,
+    ts(langObj, langMaps.people.unknownName),
+  );
   if (!displayName) {
     notFound();
   }
 
-  const langObj = await getLanguage(lang);
   const isOwnCollection = currentUserId === userId;
   const pageTitle = isOwnCollection
     ? ts(langObj, langMaps.recipes.myRecipes)
