@@ -170,7 +170,7 @@ export function RecipeListTable({
                 ) : null}
               </TableCell>
               {showAuthor ? (
-                <TableCell className="hidden sm:table-cell">
+                <TableCell className="hidden max-w-[200px] sm:table-cell">
                   {author && authorDisplayName ? (
                     <RecipeAuthorLink
                       href={localePath(locale, `/${author.id}/recipes`)}
