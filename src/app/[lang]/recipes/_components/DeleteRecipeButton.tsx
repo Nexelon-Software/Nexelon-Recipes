@@ -1,11 +1,14 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import useTranslation from "~/language/useTranslation";
 import { api } from "~/trpc/react";
+
+import { refreshRecipeListQueries } from "./recipeListQueries";
 
 export function DeleteRecipeButton({
   recipeId,
@@ -16,12 +19,12 @@ export function DeleteRecipeButton({
 }) {
   const router = useRouter();
   const { t, lang } = useTranslation();
-  const utils = api.useUtils();
+  const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
 
   const deleteRecipe = api.recipe.delete.useMutation({
     onSuccess: async () => {
-      await utils.recipe.invalidate();
+      await refreshRecipeListQueries(queryClient);
       router.push(redirectPath);
     },
   });

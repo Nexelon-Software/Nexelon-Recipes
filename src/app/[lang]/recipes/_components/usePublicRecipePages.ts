@@ -1,13 +1,18 @@
 "use client";
 
-import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  skipToken,
+  useInfiniteQuery,
+} from "@tanstack/react-query";
 import { isTRPCClientError } from "@trpc/client";
-import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import type { RecipeListSort } from "~/lib/recipe-list-sort";
 import type { AppRouter } from "~/server/api/root";
 import { api, type RouterInputs, type RouterOutputs } from "~/trpc/react";
+
+import { publicFirstPageInput, recipeListFreshness } from "./recipeListQueries";
 
 type Cursor = RouterInputs["recipe"]["listPublicPage"]["cursor"];
 
@@ -18,15 +23,16 @@ export function publicRecipePageOptions(
   view: { listId: string; revision: number; viewerId: string | null },
   criteria: Pick<Input, "search" | "sort">,
   loadPage: (input: Input, signal: AbortSignal) => Promise<Page>,
+  start?: { cursor: Cursor; firstUpdatedAt: number; active: boolean },
 ) {
   return infiniteQueryOptions({
-    queryKey: ["public-recipe-pages", view, criteria],
+    queryKey: ["public-recipe-pages", view, criteria, start],
     queryFn: ({ pageParam, signal }) =>
       loadPage(
         { ...criteria, cursor: pageParam, expectedViewerId: view.viewerId },
         signal,
       ),
-    initialPageParam: null as Cursor,
+    initialPageParam: start?.cursor ?? null,
     getNextPageParam: (lastPage) => lastPage.nextCursor,
     gcTime: 0,
     retry: false,
@@ -49,58 +55,51 @@ export function usePublicRecipePages({
   viewerId: string | null;
 }) {
   const { client } = api.useUtils();
-  const router = useRouter();
   const listId = useId();
-  const [blockedViewer, setBlockedViewer] = useState<{ id: string | null }>();
-  const refreshedViewer = useRef<{ id: string | null }>(undefined);
-  const blocked = blockedViewer?.id === viewerId;
-  const active = enabled && !searchPending && !blocked;
+  const active = enabled && !searchPending;
   const criteria = JSON.stringify([viewerId, sort, search]);
   const [view, setView] = useState({ criteria, revision: 0 });
   if (view.criteria !== criteria) {
-    // Revisiting past criteria must also start at the first page.
+    // Each filter change discards the previous cursor chain.
     setView({ criteria, revision: view.revision + 1 });
   }
+  const first = api.recipe.listPublicPage.useQuery(
+    active ? publicFirstPageInput(viewerId, sort, search) : skipToken,
+    {
+      ...recipeListFreshness,
+      gcTime: search ? 0 : recipeListFreshness.gcTime,
+      retry: false,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+      trpc: { abortOnUnmount: true },
+    },
+  );
+  const firstCursor = first.data?.nextCursor;
   const pages = useInfiniteQuery({
     ...publicRecipePageOptions(
       { listId, revision: view.revision, viewerId },
       { search, sort },
       (input, signal) => client.recipe.listPublicPage.query(input, { signal }),
+      {
+        cursor: firstCursor,
+        firstUpdatedAt: first.dataUpdatedAt,
+        active,
+      },
     ),
-    enabled: active,
+    enabled: false,
   });
 
-  const {
-    fetchNextPage,
-    hasNextPage,
-    error,
-    isError,
-    isFetching,
-    isFetchNextPageError,
-    refetch,
-  } = pages;
+  const error = first.error ?? pages.error;
   const sessionMismatch =
     isTRPCClientError<AppRouter>(error) &&
     error.data?.code === "PRECONDITION_FAILED";
-
-  useEffect(() => {
-    setBlockedViewer(undefined);
-    refreshedViewer.current = undefined;
-  }, [viewerId]);
-
-  useEffect(() => {
-    if (!sessionMismatch) return;
-    setBlockedViewer({ id: viewerId });
-    if (refreshedViewer.current?.id !== viewerId) {
-      refreshedViewer.current = { id: viewerId };
-      router.refresh();
-    }
-  }, [router, sessionMismatch, viewerId]);
-
+  const isError = first.isError || pages.isError;
+  const isFetching = first.isFetching || pages.isFetching;
+  const hasNextPage = pages.data ? pages.hasNextPage : Boolean(firstCursor);
+  const { fetchNextPage } = pages;
   const pageCount = pages.data?.pages.length;
-  const sentinelRef = useRef<HTMLDivElement>(null);
+  const [sentinel, sentinelRef] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
-    const sentinel = sentinelRef.current;
     if (!active || !sentinel || !hasNextPage || isFetching || isError) return;
 
     let observing = true;
@@ -121,6 +120,7 @@ export function usePublicRecipePages({
     };
   }, [
     active,
+    sentinel,
     fetchNextPage,
     hasNextPage,
     isFetching,
@@ -128,39 +128,36 @@ export function usePublicRecipePages({
     pageCount,
     criteria,
     view.revision,
+    first.dataUpdatedAt,
   ]);
 
   const seen = new Set<number>();
   const recipes =
-    active && !sessionMismatch
-      ? (pages.data?.pages.flatMap(({ items }) =>
+    active && !sessionMismatch && first.data
+      ? [first.data, ...(pages.data?.pages ?? [])].flatMap(({ items }) =>
           items.filter(({ id }) => {
             if (seen.has(id)) return false;
             seen.add(id);
             return true;
           }),
-        ) ?? [])
+        )
       : [];
 
   return {
-    ...pages,
     recipes,
-    isError: isError || blocked,
-    isPending: pages.isPending && !blocked,
-    hasNextPage: hasNextPage && !blocked && !sessionMismatch,
+    firstReady: first.isSuccess,
+    sessionMismatch,
+    isError: isError && !sessionMismatch,
+    isPending: first.isPending,
+    isFetching,
+    isFetchingNextPage: pages.isFetching,
+    hasNextPage: hasNextPage && !sessionMismatch,
     sentinelRef,
     retry: () => {
-      if (blocked || sessionMismatch) {
-        refreshedViewer.current = undefined;
-        setBlockedViewer(undefined);
-        setView((previous) => ({
-          ...previous,
-          revision: previous.revision + 1,
-        }));
-      } else if (isFetchNextPageError) {
-        void fetchNextPage({ cancelRefetch: false });
+      if (first.isError) {
+        void first.refetch({ cancelRefetch: false });
       } else {
-        void refetch({ cancelRefetch: false });
+        void fetchNextPage({ cancelRefetch: false });
       }
     },
   };

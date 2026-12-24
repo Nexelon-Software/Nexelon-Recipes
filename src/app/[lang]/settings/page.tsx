@@ -41,7 +41,7 @@ export default async function SettingsPage({
         />
         <SettingsPersonalizationSection />
         <SettingsApiKeysSection />
-        <SettingsSignOutButton loginPath={loginPath} />
+        <SettingsSignOutButton loginPath={loginPath} sessionId={session.session.id} />
       </div>
     </RecipesAppShell>
   );

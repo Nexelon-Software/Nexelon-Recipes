@@ -1,20 +1,30 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { Star } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
 import useTranslation from "~/language/useTranslation";
 import { api } from "~/trpc/react";
 
-export function RecipeFavoriteButton({ recipeId }: { recipeId: number }) {
+import { refreshRecipeListQueries } from "./recipeListQueries";
+
+export function RecipeFavoriteButton({
+  recipeId,
+  viewerId,
+}: {
+  recipeId: number;
+  viewerId: string;
+}) {
   const { t, lang } = useTranslation();
   const utils = api.useUtils();
+  const queryClient = useQueryClient();
   const favorite = api.recipe.getFavorite.useQuery({ id: recipeId });
   const saveFavorite = api.recipe.setFavorite.useMutation({
     onSuccess: async (result, { id }) => {
       await utils.recipe.getFavorite.cancel({ id });
       utils.recipe.getFavorite.setData({ id }, result);
-      await utils.recipe.listFavoriteIds.invalidate();
+      await refreshRecipeListQueries(queryClient, viewerId);
     },
   });
 

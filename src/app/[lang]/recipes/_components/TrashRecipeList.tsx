@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -11,9 +12,12 @@ import { cn } from "~/lib/utils";
 import useTranslation from "~/language/useTranslation";
 import { api } from "~/trpc/react";
 
+import { refreshRecipeListQueries } from "./recipeListQueries";
+
 export function TrashRecipeList({ userId }: { userId: string }) {
   const { t, lang, locale } = useTranslation();
   const utils = api.useUtils();
+  const queryClient = useQueryClient();
   const listQuery = api.recipe.listDeleted.useQuery();
   const [confirmPermanentId, setConfirmPermanentId] = useState<number | null>(
     null,
@@ -22,7 +26,7 @@ export function TrashRecipeList({ userId }: { userId: string }) {
   const restore = api.recipe.restore.useMutation({
     onSuccess: async () => {
       toast.success(t(lang.recipes.trash.restoreSuccess));
-      await utils.recipe.invalidate();
+      await refreshRecipeListQueries(queryClient);
     },
     onError: () => {
       toast.error(t(lang.recipes.trash.restoreError));

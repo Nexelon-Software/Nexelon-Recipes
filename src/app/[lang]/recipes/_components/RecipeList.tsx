@@ -1,9 +1,11 @@
 "use client";
 
 import { keepPreviousData, skipToken } from "@tanstack/react-query";
+import { isTRPCClientError } from "@trpc/client";
 import { ChefHat } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button, buttonVariants } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -31,15 +33,20 @@ import {
 import { cn } from "~/lib/utils";
 import { format } from "~/language/lang";
 import useTranslation from "~/language/useTranslation";
+import type { AppRouter } from "~/server/api/root";
+import { authClient } from "~/server/better-auth/client";
 import { api } from "~/trpc/react";
 
 import { RecipeListLayoutSwitcher } from "./RecipeListLayoutSwitcher";
-import {
-  RecipeListItemSkeleton,
-  RecipeListItemView,
-} from "./RecipeListTile";
+import { RecipeListItemSkeleton, RecipeListItemView } from "./RecipeListTile";
 import { RecipeListTable, RecipeListTableSkeleton } from "./RecipeListTable";
 import { ExportUserRecipesButtons } from "./ExportUserRecipesButtons";
+import {
+  collectionInput,
+  prefetchOppositeRecipeList,
+  recipeListFreshness,
+} from "./recipeListQueries";
+import { useRecipeViewerState } from "./recipeViewerState";
 import { usePublicRecipePages } from "./usePublicRecipePages";
 
 function listContainerClass(layout: RecipeListLayoutId): string {
@@ -54,14 +61,16 @@ function listContainerClass(layout: RecipeListLayoutId): string {
   }
 }
 
-export function RecipeList({
-  currentUserId,
-  displayName,
-  profileUserId,
-  pageTitle,
-  showCreate = false,
-  paginatePublic = false,
-}: {
+export function RecipeList(props: RecipeListProps) {
+  return (
+    <RecipeListView
+      key={JSON.stringify([props.currentUserId, props.profileUserId])}
+      {...props}
+    />
+  );
+}
+
+type RecipeListProps = {
   currentUserId: string | null;
   displayName: string;
   profileUserId?: string;
@@ -69,8 +78,25 @@ export function RecipeList({
   /** Show New recipe (own collection only). */
   showCreate?: boolean;
   paginatePublic?: boolean;
-}) {
+};
+
+function RecipeListView({
+  currentUserId,
+  displayName,
+  profileUserId,
+  pageTitle,
+  showCreate = false,
+  paginatePublic = false,
+}: RecipeListProps) {
   const { t, lang, locale } = useTranslation();
+  const router = useRouter();
+  const utils = api.useUtils();
+  const session = authClient.useSession();
+  const { error: sessionError, refetch: refetchSession } = session;
+  const viewerState = useRecipeViewerState(currentUserId, session);
+  const routeMismatch = viewerState === "mismatch";
+  const canShowResults = viewerState === "confirmed";
+  const refreshedSession = useRef(false);
   const [search, setSearch] = useState("");
   const [querySearch, setQuerySearch] = useState<string | undefined>();
   const [layout, setLayout] = useState<RecipeListLayoutId>(
@@ -115,30 +141,107 @@ export function RecipeList({
     return () => clearTimeout(timer);
   }, [search]);
 
-  const { data: results = [], isLoading } = api.recipe.list.useQuery(
-    paginatePublic ? skipToken : { search: querySearch, userId: profileUserId },
-    { placeholderData: keepPreviousData },
+  const collection = api.recipe.list.useQuery(
+    !paginatePublic && !routeMismatch
+      ? collectionInput(currentUserId, profileUserId, querySearch)
+      : skipToken,
+    {
+      ...recipeListFreshness,
+      placeholderData: keepPreviousData,
+      trpc: { abortOnUnmount: true },
+    },
   );
-  const { data: favoriteIds = [] } = api.recipe.listFavoriteIds.useQuery(
-    !paginatePublic && currentUserId ? { viewerId: currentUserId } : skipToken,
-    { refetchOnMount: "always" },
+  const favorites = api.recipe.listFavoriteIds.useQuery(
+    !paginatePublic &&
+      currentUserId &&
+      currentUserId === profileUserId &&
+      !routeMismatch
+      ? { viewerId: currentUserId }
+      : skipToken,
+    { ...recipeListFreshness, trpc: { abortOnUnmount: true } },
   );
   const trimmedSearch = search.trim();
   const searchPending =
     (trimmedSearch.length >= 3 ? trimmedSearch : undefined) !== querySearch;
   const publicPages = usePublicRecipePages({
-    enabled: paginatePublic && (!currentUserId || sortPreference?.userId === currentUserId),
+    enabled:
+      paginatePublic &&
+      !routeMismatch &&
+      (!currentUserId || sortPreference?.userId === currentUserId),
     searchPending,
     search: querySearch,
     sort,
     viewerId: currentUserId,
   });
-  const recipes = paginatePublic
-    ? publicPages.recipes
-    : prepareRecipeList(results, currentUserId, favoriteIds, sort);
-  const loading = paginatePublic
-    ? searchPending || publicPages.isPending
-    : isLoading;
+  const collectionMismatch =
+    isTRPCClientError<AppRouter>(collection.error) &&
+    collection.error.data?.code === "PRECONDITION_FAILED";
+  const favoriteErrorCode = favorites.error?.data?.code;
+  const favoritesMismatch =
+    favoriteErrorCode === "UNAUTHORIZED" || favoriteErrorCode === "FORBIDDEN";
+  const sessionMismatch =
+    routeMismatch ||
+    collectionMismatch ||
+    favoritesMismatch ||
+    publicPages.sessionMismatch;
+  useEffect(() => {
+    if (!sessionMismatch) {
+      refreshedSession.current = false;
+      return;
+    }
+    if (!refreshedSession.current) {
+      refreshedSession.current = true;
+      if (!routeMismatch) void refetchSession();
+      router.refresh();
+    }
+  }, [routeMismatch, router, refetchSession, sessionMismatch]);
+
+  const ownsCollection =
+    currentUserId !== null && currentUserId === profileUserId;
+  const readyToPrefetch =
+    canShowResults &&
+    !sessionMismatch &&
+    (paginatePublic
+      ? !searchPending && publicPages.firstReady
+      : ownsCollection &&
+        collection.isSuccess &&
+        !collection.isPlaceholderData &&
+        favorites.isSuccess);
+  useEffect(() => {
+    if (!readyToPrefetch) return;
+    void prefetchOppositeRecipeList(utils, {
+      viewerId: currentUserId,
+      profileUserId,
+      paginatePublic,
+    });
+  }, [
+    currentUserId,
+    paginatePublic,
+    profileUserId,
+    readyToPrefetch,
+    sort,
+    utils,
+  ]);
+
+  const showViewerActions = canShowResults && !sessionMismatch;
+  const waitingForFavorites = ownsCollection && favorites.isPending;
+  const recipes =
+    showViewerActions && !waitingForFavorites
+      ? paginatePublic
+        ? publicPages.recipes
+        : prepareRecipeList(
+            collection.data ?? [],
+            currentUserId,
+            favorites.data ?? [],
+            sort,
+          )
+      : [];
+  const loading =
+    !canShowResults ||
+    sessionMismatch ||
+    (paginatePublic
+      ? searchPending || publicPages.isPending
+      : collection.isLoading || waitingForFavorites);
   const sortLabels = {
     latest: t(lang.recipes.sort.latest),
     favorites: t(lang.recipes.sort.favorites),
@@ -151,15 +254,39 @@ export function RecipeList({
   const showAuthor = !profileUserId;
 
   const renderContent = () => {
+    if (sessionError || (canShowResults && sessionMismatch)) {
+      return (
+        <div className="flex flex-col items-center gap-2">
+          <p role="alert" className="text-muted-foreground text-sm">
+            {t(lang.recipes.pageLoadError)}
+          </p>
+          <Button
+            variant="outline"
+            onClick={() => {
+              if (sessionError) void refetchSession();
+              else if (paginatePublic) publicPages.retry();
+              else if (collectionMismatch) void collection.refetch();
+              else void favorites.refetch();
+            }}
+          >
+            {t(lang.recipes.pageRetry)}
+          </Button>
+        </div>
+      );
+    }
+
     if (loading && recipes.length === 0) {
       if (activeLayout === "table") {
         return <RecipeListTableSkeleton />;
       }
       return (
         <div className={listContainerClass(activeLayout)}>
-          {Array.from({ length: activeLayout === "compact" ? 5 : 3 }, (_, index) => (
-            <RecipeListItemSkeleton key={index} layout={activeLayout} />
-          ))}
+          {Array.from(
+            { length: activeLayout === "compact" ? 5 : 3 },
+            (_, index) => (
+              <RecipeListItemSkeleton key={index} layout={activeLayout} />
+            ),
+          )}
         </div>
       );
     }
@@ -203,8 +330,8 @@ export function RecipeList({
   };
 
   const headingTitle =
-    pageTitle ??
-    (profileUserId
+    (showViewerActions ? pageTitle : undefined) ??
+    (showViewerActions && profileUserId
       ? format(t(lang.recipes.collectionOf), { username: displayName })
       : t(lang.recipes.title));
 
@@ -218,24 +345,25 @@ export function RecipeList({
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {profileUserId ? (
+          {showViewerActions && profileUserId ? (
             <ExportUserRecipesButtons
               userId={profileUserId}
               displayName={displayName || headingTitle}
               collectionTitle={headingTitle}
             />
           ) : null}
-          {showCreate && currentUserId && profileUserId === currentUserId ? (
+          {showViewerActions &&
+          showCreate &&
+          currentUserId &&
+          profileUserId === currentUserId ? (
             <Link
               href={localePath(locale, `/${currentUserId}/recipes/trash`)}
-              className={cn(
-                buttonVariants({ variant: "outline", size: "sm" }),
-              )}
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
             >
               {t(lang.recipes.trash.link)}
             </Link>
           ) : null}
-          {showCreate && currentUserId ? (
+          {showViewerActions && showCreate && currentUserId ? (
             <Link
               href={localePath(locale, "/recipes/new")}
               className={cn(buttonVariants())}
@@ -257,15 +385,21 @@ export function RecipeList({
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Select
-            value={sort}
+            disabled={!showViewerActions}
+            value={showViewerActions ? sort : "latest"}
             onValueChange={(value) => {
               if (!isRecipeListSort(value)) return;
               setSortPreference({ userId: currentUserId, value });
               if (currentUserId) writeRecipeListSort(currentUserId, value);
             }}
           >
-            <SelectTrigger aria-label={t(lang.recipes.sort.label)} className="w-auto">
-              <SelectValue>{sortLabels[sort]}</SelectValue>
+            <SelectTrigger
+              aria-label={t(lang.recipes.sort.label)}
+              className="w-auto"
+            >
+              <SelectValue>
+                {sortLabels[showViewerActions ? sort : "latest"]}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="latest">{sortLabels.latest}</SelectItem>
@@ -281,7 +415,11 @@ export function RecipeList({
       </div>
 
       {renderContent()}
-      {paginatePublic && !searchPending && publicPages.isError ? (
+      {paginatePublic &&
+      canShowResults &&
+      !sessionMismatch &&
+      !searchPending &&
+      publicPages.isError ? (
         <div className="flex flex-col items-center gap-2">
           <p role="alert" className="text-muted-foreground text-sm">
             {t(lang.recipes.pageLoadError)}
@@ -295,8 +433,15 @@ export function RecipeList({
           </Button>
         </div>
       ) : null}
-      {paginatePublic && !searchPending && publicPages.hasNextPage ? (
-        <div ref={publicPages.sentinelRef} className="flex min-h-px justify-center">
+      {paginatePublic &&
+      canShowResults &&
+      !sessionMismatch &&
+      !searchPending &&
+      publicPages.hasNextPage ? (
+        <div
+          ref={publicPages.sentinelRef}
+          className="flex min-h-px justify-center"
+        >
           {publicPages.isFetchingNextPage ? (
             <p role="status" className="text-muted-foreground py-3 text-sm">
               {t(lang.recipes.pageLoading)}

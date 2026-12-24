@@ -254,6 +254,10 @@ void test("the public procedure binds expected identity and the cursor to the se
       }),
       { code: "PRECONDITION_FAILED" },
     );
+    await assert.rejects(
+      caller(actual).list({ userId: "owner", expectedViewerId: expected }),
+      { code: "PRECONDITION_FAILED" },
+    );
   }
   await assert.rejects(
     caller("owner").listPublicPage({
