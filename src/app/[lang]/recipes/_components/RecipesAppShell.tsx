@@ -9,6 +9,9 @@ import type { Locale } from "~/language/i18n.config";
 import { getLanguage, ts } from "~/language/languages";
 import { langMaps } from "~/language/langMaps";
 
+import { RecipeNavigationStatus } from "./RecipeNavigationStatus";
+import { RecipeViewerActions } from "./RecipeViewerActions";
+
 export async function RecipesAppShell({
   lang,
   imageUrl,
@@ -25,10 +28,9 @@ export async function RecipesAppShell({
   children: React.ReactNode;
 }) {
   const langObj = await getLanguage(lang);
+  const loadingLabel = ts(langObj, langMaps.recipes.pageLoading);
   const settingsPath = localePath(lang, "/settings");
-  const myRecipesPath = userId
-    ? localePath(lang, `/${userId}/recipes`)
-    : null;
+  const myRecipesPath = userId ? localePath(lang, `/${userId}/recipes`) : null;
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -37,10 +39,11 @@ export async function RecipesAppShell({
           <div className="flex items-center gap-1">
             <Link
               href={localePath(lang, "/recipes")}
-              className="text-foreground hover:text-foreground/80 inline-flex shrink-0 rounded-md p-1 transition-colors"
+              className="text-foreground hover:text-foreground/80 relative inline-flex shrink-0 rounded-md p-1 transition-colors"
               aria-label={ts(langObj, langMaps.recipes.title)}
             >
               <ChefHat className="size-5" aria-hidden />
+              <RecipeNavigationStatus label={loadingLabel} />
             </Link>
             <Link
               href={localePath(lang, "/people")}
@@ -51,34 +54,41 @@ export async function RecipesAppShell({
             </Link>
           </div>
           <div className="ml-auto flex items-center gap-2">
-            {loginPath ? (
-              <Link
-                href={loginPath}
-                className={cn(
-                  buttonVariants({ variant: "secondary", size: "sm" }),
-                )}
-              >
-                {ts(langObj, langMaps.auth.login.title)}
-              </Link>
-            ) : (
-              <>
-                {myRecipesPath ? (
-                  <Link
-                    href={myRecipesPath}
-                    className={cn(
-                      buttonVariants({ variant: "ghost", size: "sm" }),
+            <RecipeViewerActions viewerId={userId ?? null}>
+              {loginPath ? (
+                <Link
+                  href={loginPath}
+                  className={cn(
+                    buttonVariants({ variant: "secondary", size: "sm" }),
+                  )}
+                >
+                  {ts(langObj, langMaps.auth.login.title)}
+                </Link>
+              ) : (
+                <>
+                  {myRecipesPath ? (
+                    <Link
+                      href={myRecipesPath}
+                      className={cn(
+                        buttonVariants({ variant: "ghost", size: "sm" }),
+                        "relative",
+                      )}
+                    >
+                      {ts(langObj, langMaps.recipes.myRecipes)}
+                      <RecipeNavigationStatus label={loadingLabel} />
+                    </Link>
+                  ) : null}
+                  <UserAvatarLink
+                    imageUrl={imageUrl}
+                    settingsPath={settingsPath}
+                    settingsLabel={ts(
+                      langObj,
+                      langMaps.auth.settings.avatarLink,
                     )}
-                  >
-                    {ts(langObj, langMaps.recipes.myRecipes)}
-                  </Link>
-                ) : null}
-                <UserAvatarLink
-                  imageUrl={imageUrl}
-                  settingsPath={settingsPath}
-                  settingsLabel={ts(langObj, langMaps.auth.settings.avatarLink)}
-                />
-              </>
-            )}
+                  />
+                </>
+              )}
+            </RecipeViewerActions>
           </div>
         </div>
       </header>

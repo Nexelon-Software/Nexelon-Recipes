@@ -125,7 +125,7 @@ export default async function RecipeDetailPage({
             ) : null}
             {isOwner ? (
               <>
-                <RecipeFavoriteButton recipeId={recipe.id} />
+                <RecipeFavoriteButton recipeId={recipe.id} viewerId={recipe.createdById} />
                 <ExportRecipeButton recipe={recipeDetailToRecipeInput(recipe)} />
                 <Link
                   href={localePath(lang, `/recipes/${recipe.id}/edit`)}

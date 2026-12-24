@@ -269,10 +269,19 @@ export const recipeRouter = createTRPCRouter({
         .object({
           search: z.string().optional(),
           userId: z.string().min(1).optional(),
+          expectedViewerId: z.string().min(1).nullable().optional(),
         })
         .optional(),
     )
     .query(async ({ ctx, input }) => {
+      const viewerId = ctx.session?.user.id ?? null;
+      if (
+        input?.expectedViewerId !== undefined &&
+        input.expectedViewerId !== viewerId
+      ) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED" });
+      }
+
       const search = input?.search?.trim();
       const profileUserId = input?.userId;
 

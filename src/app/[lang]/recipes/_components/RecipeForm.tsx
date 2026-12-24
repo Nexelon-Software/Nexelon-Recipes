@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
@@ -27,6 +28,7 @@ import {
   type RecipeInput,
 } from "~/server/api/routers/recipe/schemas";
 import { RecipeImportButton } from "./RecipeImportButton";
+import { refreshRecipeListQueries } from "./recipeListQueries";
 import { api, type RouterOutputs } from "~/trpc/react";
 
 type IngredientRow = RecipeInput["ingredients"][number];
@@ -70,7 +72,7 @@ export function RecipeForm({
 }) {
   const router = useRouter();
   const { t, lang, locale } = useTranslation();
-  const utils = api.useUtils();
+  const queryClient = useQueryClient();
 
   const [form, setForm] = useState<RecipeInput>(() =>
     initialRecipe
@@ -86,14 +88,14 @@ export function RecipeForm({
 
   const createRecipe = api.recipe.create.useMutation({
     onSuccess: async (result) => {
-      await utils.recipe.invalidate();
+      await refreshRecipeListQueries(queryClient);
       router.push(localePath(locale, `/recipes/${result.id}`));
     },
   });
 
   const updateRecipe = api.recipe.update.useMutation({
     onSuccess: async () => {
-      await utils.recipe.invalidate();
+      await refreshRecipeListQueries(queryClient);
       router.push(localePath(locale, `/recipes/${recipeId}`));
     },
   });
