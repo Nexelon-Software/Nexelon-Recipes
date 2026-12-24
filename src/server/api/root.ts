@@ -3,6 +3,7 @@ import { followRouter } from "~/server/api/routers/follow";
 import { foodRouter } from "~/server/api/routers/food";
 import { postRouter } from "~/server/api/routers/post";
 import { recipeRouter } from "~/server/api/routers/recipe";
+import { savedRecipeRouter } from "~/server/api/routers/saved-recipe";
 import { createCallerFactory, createTRPCRouter } from "~/server/api/trpc";
 
 /**
@@ -16,6 +17,7 @@ export const appRouter = createTRPCRouter({
   food: foodRouter,
   post: postRouter,
   recipe: recipeRouter,
+  savedRecipe: savedRecipeRouter,
 });
 
 // export type definition of API

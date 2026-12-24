@@ -336,6 +336,28 @@ export const langMaps = {
       none: "recipes.form.none",
     },
   },
+  savedRecipes: {
+    title: "savedRecipes.title",
+    saveBookmark: "savedRecipes.saveBookmark",
+    savedBookmark: "savedRecipes.savedBookmark",
+    save: "savedRecipes.save",
+    saving: "savedRecipes.saving",
+    all: "savedRecipes.all",
+    uncategorized: "savedRecipes.uncategorized",
+    filters: "savedRecipes.filters",
+    create: "savedRecipes.create",
+    rename: "savedRecipes.rename",
+    delete: "savedRecipes.delete",
+    deleteConfirm: "savedRecipes.deleteConfirm",
+    collectionName: "savedRecipes.collectionName",
+    remove: "savedRecipes.remove",
+    manage: "savedRecipes.manage",
+    moveTo: "savedRecipes.moveTo",
+    unavailable: "savedRecipes.unavailable",
+    empty: "savedRecipes.empty",
+    loadFailed: "savedRecipes.loadFailed",
+    changeFailed: "savedRecipes.changeFailed",
+  },
 } as const;
 
 export type LangMapType = typeof langMaps;
