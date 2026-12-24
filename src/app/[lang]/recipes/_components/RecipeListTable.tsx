@@ -151,10 +151,10 @@ export function RecipeListTable({
                 <div className="flex flex-wrap items-center gap-2">
                   <Link
                     href={detailHref}
-                    className="inline-flex items-baseline gap-1.5 font-medium hover:underline"
+                    className="inline-flex items-start gap-1.5 font-medium hover:underline"
                   >
+                    <RecipeFavoriteMarker isFavorite={recipe.isFavorite} />
                     <span>{recipe.name}</span>
-                    {recipe.isFavorite ? <RecipeFavoriteMarker /> : null}
                   </Link>
                   {showVisibility ? (
                     <RecipeVisibilityMarker

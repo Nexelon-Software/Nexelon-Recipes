@@ -35,13 +35,17 @@ export type RecipeListItem = Omit<CollectionRecipe, "createdBy"> & {
   isFavorite?: boolean;
 };
 
-export function RecipeFavoriteMarker() {
+export function RecipeFavoriteMarker({ isFavorite }: { isFavorite?: boolean }) {
   const { t, lang } = useTranslation();
   return (
-    <>
-      <Star aria-hidden className="text-golden-spice size-4 shrink-0 fill-current" />
-      <span className="sr-only">{t(lang.recipes.actions.favorite)}</span>
-    </>
+    <span className="flex h-lh w-4 shrink-0 items-center">
+      {isFavorite ? (
+        <>
+          <Star aria-hidden className="text-golden-spice size-4 fill-current" />
+          <span className="sr-only">{t(lang.recipes.actions.favorite)}</span>
+        </>
+      ) : null}
+    </span>
   );
 }
 
@@ -323,12 +327,12 @@ function RecipeTitleBlock({
       <Link href={detailHref} className="hover:underline min-w-0">
         <h2
           className={cn(
-            "flex items-baseline gap-1.5 leading-snug font-semibold",
+            "flex items-start gap-1.5 leading-snug font-semibold",
             titleClassName ? "text-sm" : "text-base",
           )}
         >
+          <RecipeFavoriteMarker isFavorite={isFavorite} />
           <span className={titleClassName ?? "line-clamp-2"}>{name}</span>
-          {isFavorite ? <RecipeFavoriteMarker /> : null}
         </h2>
       </Link>
       {breadcrumb ? (
