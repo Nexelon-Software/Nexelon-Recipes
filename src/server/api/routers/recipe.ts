@@ -318,7 +318,7 @@ export const recipeRouter = createTRPCRouter({
         },
         with: {
           createdBy: {
-            columns: { id: true, name: true, image: true, email: true },
+            columns: { id: true, name: true, image: true },
           },
         },
       });
@@ -379,7 +379,7 @@ export const recipeRouter = createTRPCRouter({
         where: and(eq(recipes.id, input.id), eq(recipes.deleted, false)),
         with: {
           createdBy: {
-            columns: { id: true, name: true, image: true, email: true },
+            columns: { id: true, name: true, image: true },
           },
           ingredients: {
             orderBy: [asc(recipeIngredients.sortOrder)],

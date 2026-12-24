@@ -64,7 +64,6 @@ export default async function RecipeDetailPage({
   const author = recipe.createdBy;
   const authorDisplayName = author
     ? author.name?.trim() ||
-      author.email?.trim() ||
       ts(langObj, langMaps.people.unknownName)
     : null;
 

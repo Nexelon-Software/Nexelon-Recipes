@@ -28,10 +28,8 @@ import type { RouterOutputs } from "~/trpc/react";
 import { RecipeAuthorLink } from "./RecipeAuthorLink";
 
 type CollectionRecipe = RouterOutputs["recipe"]["list"][number];
-type CollectionAuthor = CollectionRecipe["createdBy"];
 
-export type RecipeListItem = Omit<CollectionRecipe, "createdBy"> & {
-  createdBy: Omit<CollectionAuthor, "email"> & Pick<Partial<CollectionAuthor>, "email">;
+export type RecipeListItem = CollectionRecipe & {
   isFavorite?: boolean;
 };
 
