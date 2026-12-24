@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChefHat, Users } from "lucide-react";
+import { Bookmark, ChefHat, Users } from "lucide-react";
 
 import { UserAvatarLink } from "~/app/_components/UserAvatarLink";
 import { buttonVariants } from "~/components/ui/button";
@@ -78,6 +78,16 @@ export async function RecipesAppShell({
                       <RecipeNavigationStatus label={loadingLabel} />
                     </Link>
                   ) : null}
+                  {userId && (
+                    <Link
+                      href={localePath(lang, "/saved-recipes")}
+                      className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
+                      aria-label={ts(langObj, langMaps.savedRecipes.title)}
+                      title={ts(langObj, langMaps.savedRecipes.title)}
+                    >
+                      <Bookmark aria-hidden="true" />
+                    </Link>
+                  )}
                   <UserAvatarLink
                     imageUrl={imageUrl}
                     settingsPath={settingsPath}

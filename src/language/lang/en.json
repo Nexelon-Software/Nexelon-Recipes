@@ -333,5 +333,27 @@
       "moveDown": "Move down",
       "none": "None"
     }
+  },
+  "savedRecipes": {
+    "title": "Saved recipes",
+    "saveBookmark": "Save recipe",
+    "savedBookmark": "Recipe saved",
+    "save": "Save",
+    "saving": "Saving…",
+    "all": "All",
+    "uncategorized": "Uncategorized",
+    "filters": "Filter saved recipes",
+    "create": "Create collection",
+    "rename": "Rename collection",
+    "delete": "Delete collection",
+    "deleteConfirm": "Delete this collection? Its recipes will move to Uncategorized.",
+    "collectionName": "Collection name",
+    "remove": "Remove from saved recipes",
+    "manage": "Manage",
+    "moveTo": "Move to",
+    "unavailable": "Unavailable recipe",
+    "empty": "No saved recipes here yet.",
+    "loadFailed": "Could not load saved recipes or collections.",
+    "changeFailed": "Could not save your change."
   }
 }

@@ -337,5 +337,27 @@
       "moveDown": "Posunúť dole",
       "none": "Žiadna"
     }
+  },
+  "savedRecipes": {
+    "title": "Uložené recepty",
+    "saveBookmark": "Uložiť recept",
+    "savedBookmark": "Recept je uložený",
+    "save": "Uložiť",
+    "saving": "Ukladá sa…",
+    "all": "Všetky",
+    "uncategorized": "Nezaradené",
+    "filters": "Filtrovať uložené recepty",
+    "create": "Vytvoriť kolekciu",
+    "rename": "Premenovať kolekciu",
+    "delete": "Zmazať kolekciu",
+    "deleteConfirm": "Zmazať túto kolekciu? Jej recepty sa presunú medzi nezaradené.",
+    "collectionName": "Názov kolekcie",
+    "remove": "Odstrániť z uložených",
+    "manage": "Spravovať",
+    "moveTo": "Presunúť do",
+    "unavailable": "Nedostupný recept",
+    "empty": "Zatiaľ tu nie sú žiadne uložené recepty.",
+    "loadFailed": "Uložené recepty alebo kolekcie sa nepodarilo načítať.",
+    "changeFailed": "Zmenu sa nepodarilo uložiť."
   }
 }

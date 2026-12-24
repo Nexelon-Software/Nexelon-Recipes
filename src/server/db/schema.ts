@@ -1,12 +1,14 @@
 import { relations, sql } from "drizzle-orm";
 import {
   boolean,
+  foreignKey,
   index,
   pgTable,
   pgTableCreator,
   primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
@@ -274,6 +276,39 @@ export const recipeFavorites = createTable(
     createdAt: d.timestamp({ withTimezone: true }).notNull().defaultNow(),
   }),
   (t) => [primaryKey({ columns: [t.userId, t.recipeId] })],
+);
+
+export const recipeCollections = createTable(
+  "recipe_collection",
+  (d) => ({
+    id: d.integer().primaryKey().generatedByDefaultAsIdentity(),
+    userId: d.text().notNull().references(() => user.id, { onDelete: "cascade" }),
+    name: d.varchar({ length: 100 }).notNull(),
+  }),
+  (t) => [unique("recipe_collection_owner_unique").on(t.userId, t.id)],
+);
+
+export const savedRecipes = createTable(
+  "saved_recipe",
+  (d) => ({
+    id: d.integer().primaryKey().generatedByDefaultAsIdentity(),
+    userId: d.text().notNull().references(() => user.id, { onDelete: "cascade" }),
+    recipeId: d.integer().references(() => recipes.id, { onDelete: "set null" }),
+    collectionId: d.integer(),
+    savedName: d.varchar({ length: 256 }).notNull(),
+    createdAt: d.timestamp({ withTimezone: true }).notNull().defaultNow(),
+  }),
+  (t) => [
+    uniqueIndex("saved_recipe_owner_recipe_uidx").on(t.userId, t.recipeId),
+    index("saved_recipe_recipe_idx").on(t.recipeId),
+    index("saved_recipe_collection_idx").on(t.userId, t.collectionId),
+    // The router clears collectionId in the same transaction before deletion.
+    foreignKey({
+      name: "saved_recipe_collection_owner_fk",
+      columns: [t.userId, t.collectionId],
+      foreignColumns: [recipeCollections.userId, recipeCollections.id],
+    }),
+  ],
 );
 
 export const verification = pgTable("verification", {

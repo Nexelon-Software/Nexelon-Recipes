@@ -18,6 +18,8 @@ import { api } from "~/trpc/server";
 import { DeleteRecipeButton } from "../_components/DeleteRecipeButton";
 import { CopyRecipeLinkButton } from "../_components/CopyRecipeLinkButton";
 import { ExportRecipeButton } from "../_components/ExportRecipeButton";
+import { RecipeBookmarkButton } from "../_components/RecipeBookmarkButton";
+import { RecipeViewerActions } from "../_components/RecipeViewerActions";
 import { RecipeFavoriteButton } from "../_components/RecipeFavoriteButton";
 import { RecipeAuthorLink } from "../_components/RecipeAuthorLink";
 import { RecipeDetailSectionCard } from "../_components/RecipeDetailSectionCard";
@@ -117,6 +119,11 @@ export default async function RecipeDetailPage({
             ) : null}
           </div>
           <div className="flex flex-wrap gap-2">
+            {userId && (
+              <RecipeViewerActions viewerId={userId}>
+                <RecipeBookmarkButton recipeId={recipe.id} viewerId={userId} />
+              </RecipeViewerActions>
+            )}
             {isPublic ? (
               <CopyRecipeLinkButton
                 copyLabel={ts(langObj, langMaps.recipes.actions.copyLink)}
