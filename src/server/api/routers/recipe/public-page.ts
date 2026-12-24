@@ -1,5 +1,5 @@
-﻿import { TRPCError } from "@trpc/server";
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
+import { and, desc, eq, exists, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import type { db } from "~/server/db";
@@ -43,13 +43,22 @@ export async function listPublicRecipePage(
     throw new TRPCError({ code: "PRECONDITION_FAILED" });
   }
 
+  // Built as a subquery so its columns stay table-qualified. A raw sql`` column
+  // in a single-table select (the search candidates query) is rendered without
+  // table names, and `"id"` would then bind to the favorites table, not recipes.
   const isFavorite = viewerId
-    ? sql<boolean>`exists (
-        select 1 from ${recipeFavorites}
-        where ${recipeFavorites.recipeId} = ${recipes.id}
-          and ${recipeFavorites.userId} = ${viewerId}
-          and ${recipes.createdById} = ${viewerId}
-      )`
+    ? sql<boolean>`${exists(
+        database
+          .select({ one: sql`1` })
+          .from(recipeFavorites)
+          .where(
+            and(
+              eq(recipeFavorites.recipeId, recipes.id),
+              eq(recipeFavorites.userId, viewerId),
+              eq(recipes.createdById, viewerId),
+            ),
+          ),
+      )}`
     : sql<boolean>`false`;
   const sortByFavorite = sort === "favorites" && Boolean(viewerId);
   const order = [
