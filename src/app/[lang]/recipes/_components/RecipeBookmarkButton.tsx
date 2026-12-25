@@ -5,6 +5,7 @@ import { Bookmark } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { buttonVariants } from "~/components/ui/button";
+import { DialogContent } from "~/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,31 +18,9 @@ import {
 import useTranslation from "~/language/useTranslation";
 import { toast } from "~/lib/toast";
 import { cn } from "~/lib/utils";
-import { api } from "~/trpc/react";
+import { api, type RouterInputs } from "~/trpc/react";
 
 import { CollectionNameForm } from "../../saved-recipes/_components/CollectionNameForm";
-
-function fitVisibleViewport(element: HTMLDivElement | null) {
-  const viewport = window.visualViewport;
-  if (!element || !viewport) return;
-
-  // The keyboard can shrink or pan the visual viewport without resizing the page.
-  function update() {
-    if (!element || !viewport) return;
-    element.style.top = `${viewport.offsetTop}px`;
-    element.style.left = `${viewport.offsetLeft}px`;
-    element.style.width = `${viewport.width}px`;
-    element.style.height = `${viewport.height}px`;
-  }
-
-  update();
-  viewport.addEventListener("resize", update);
-  viewport.addEventListener("scroll", update);
-  return () => {
-    viewport.removeEventListener("resize", update);
-    viewport.removeEventListener("scroll", update);
-  };
-}
 
 export function RecipeBookmarkButton({
   recipeId,
@@ -56,18 +35,38 @@ export function RecipeBookmarkButton({
   const trigger = useRef<HTMLButtonElement>(null);
   const openingForm = useRef(false);
   const activeForm = useRef<symbol | null>(null);
+  const saving = useRef(false);
   const [creating, setCreating] = useState(false);
+  const [optimisticCollection, setOptimisticCollection] = useState<number>();
   const status = api.savedRecipe.status.useQuery({ viewerId, recipeId });
   const collections = api.savedRecipe.collections.useQuery({ viewerId });
   const save = api.savedRecipe.save.useMutation({
-    onMutate: ({ destination }) => ({
-      form: "newName" in destination ? activeForm.current : null,
-      moved:
+    onMutate: async ({ destination, viewerId, recipeId }) => {
+      const input = { viewerId, recipeId };
+      const previous = utils.savedRecipe.status.getData(input) ?? null;
+      const form = "newName" in destination ? activeForm.current : null;
+      const moved =
         "collectionId" in destination &&
-        !!status.data &&
-        status.data.collectionId !== destination.collectionId,
-    }),
-    onSuccess: async (_, { destination }, submitted) => {
+        !!previous &&
+        previous.collectionId !== destination.collectionId;
+      const collectionId =
+        "collectionId" in destination ? destination.collectionId : null;
+
+      if (collectionId !== null) {
+        // Keep the selection visible even if another status refresh starts.
+        setOptimisticCollection(collectionId);
+        await utils.savedRecipe.status.cancel(input);
+      }
+
+      return { form, moved, optimistic: collectionId !== null, previous };
+    },
+    onSuccess: async (item, { destination, viewerId, recipeId }, submitted) => {
+      if (submitted?.optimistic) {
+        const input = { viewerId, recipeId };
+        await utils.savedRecipe.status.cancel(input);
+        utils.savedRecipe.status.setData(input, item);
+        setOptimisticCollection(undefined);
+      }
       if (submitted?.form && submitted.form === activeForm.current) closeForm();
       toast.success(
         t(
@@ -80,10 +79,21 @@ export function RecipeBookmarkButton({
       );
       await utils.savedRecipe.invalidate();
     },
-    onError: (_, __, submitted) => {
+    onError: async (_, { viewerId, recipeId }, submitted) => {
+      if (submitted?.optimistic) {
+        const input = { viewerId, recipeId };
+        await utils.savedRecipe.status.cancel(input);
+        utils.savedRecipe.status.setData(input, submitted.previous);
+        setOptimisticCollection(undefined);
+        // The server may have changed since the user made this selection.
+        void utils.savedRecipe.status.invalidate(input);
+      }
       if (!submitted?.form || submitted.form !== activeForm.current) {
         toast.error(t(labels.changeFailed));
       }
+    },
+    onSettled: () => {
+      saving.current = false;
     },
   });
   const remove = api.savedRecipe.remove.useMutation({
@@ -94,8 +104,19 @@ export function RecipeBookmarkButton({
     onError: () => toast.error(t(labels.changeFailed)),
   });
   const item = status.data;
-  const label = t(item ? labels.savedBookmark : labels.saveBookmark);
+  const saved = optimisticCollection !== undefined || !!item;
+  const label = t(saved ? labels.savedBookmark : labels.saveBookmark);
   const busy = save.isPending || remove.isPending;
+  const menuDisabled =
+    status.isPending || creating || (busy && optimisticCollection === undefined);
+
+  function submitSave(
+    destination: RouterInputs["savedRecipe"]["save"]["destination"],
+  ) {
+    if (saving.current || busy) return;
+    saving.current = true;
+    save.mutate({ viewerId, recipeId, destination });
+  }
 
   function closeForm() {
     activeForm.current = null;
@@ -115,14 +136,13 @@ export function RecipeBookmarkButton({
                 size: "icon-sm",
               })}
               aria-label={label}
-              aria-disabled={status.isPending || busy || creating || undefined}
+              aria-disabled={menuDisabled || undefined}
               onPointerDown={(event) => {
-                if (status.isPending || busy || creating)
-                  event.preventDefault();
+                if (menuDisabled) event.preventDefault();
               }}
               onKeyDown={(event) => {
                 if (
-                  (status.isPending || busy || creating) &&
+                  menuDisabled &&
                   ["Enter", " ", "ArrowDown"].includes(event.key)
                 )
                   event.preventDefault();
@@ -130,16 +150,18 @@ export function RecipeBookmarkButton({
             >
               <Bookmark
                 aria-hidden="true"
-                className={cn(item && "fill-current")}
+                className={cn(saved && "fill-current")}
               />
             </button>
           </DropdownMenuTrigger>
-          <span
-            role="tooltip"
-            className="bg-popover text-popover-foreground pointer-events-none absolute top-full right-0 z-10 mt-1 hidden w-max max-w-48 rounded border px-2 py-1 text-xs group-focus-within:block group-hover:block"
-          >
-            {label}
-          </span>
+          {!saved && (
+            <span
+              role="tooltip"
+              className="bg-popover text-popover-foreground pointer-events-none absolute top-full right-0 z-10 mt-1 hidden w-max max-w-48 rounded border px-2 py-1 text-xs group-focus-within:block group-hover:block"
+            >
+              {label}
+            </span>
+          )}
         </span>
         <DropdownMenuContent
           align="end"
@@ -151,17 +173,16 @@ export function RecipeBookmarkButton({
           }}
         >
           <DropdownMenuRadioGroup
-            value={item ? String(item.collectionId ?? "none") : ""}
+            value={
+              saved
+                ? String(optimisticCollection ?? item?.collectionId ?? "none")
+                : ""
+            }
           >
             <DropdownMenuRadioItem
               value="none"
-              onSelect={() =>
-                save.mutate({
-                  viewerId,
-                  recipeId,
-                  destination: { collectionId: null },
-                })
-              }
+              disabled={busy}
+              onSelect={() => submitSave({ collectionId: null })}
             >
               {t(labels.uncategorized)}
             </DropdownMenuRadioItem>
@@ -169,13 +190,8 @@ export function RecipeBookmarkButton({
               <DropdownMenuRadioItem
                 key={collection.id}
                 value={String(collection.id)}
-                onSelect={() =>
-                  save.mutate({
-                    viewerId,
-                    recipeId,
-                    destination: { collectionId: collection.id },
-                  })
-                }
+                disabled={busy}
+                onSelect={() => submitSave({ collectionId: collection.id })}
               >
                 {collection.name}
               </DropdownMenuRadioItem>
@@ -183,7 +199,9 @@ export function RecipeBookmarkButton({
           </DropdownMenuRadioGroup>
           <DropdownMenuSeparator />
           <DropdownMenuItem
+            disabled={busy}
             onSelect={() => {
+              if (saving.current) return;
               openingForm.current = true;
               save.reset();
               activeForm.current = Symbol();
@@ -195,7 +213,10 @@ export function RecipeBookmarkButton({
           {item && (
             <DropdownMenuItem
               variant="destructive"
-              onSelect={() => remove.mutate({ viewerId, id: item.id })}
+              disabled={busy}
+              onSelect={() => {
+                if (!saving.current) remove.mutate({ viewerId, id: item.id });
+              }}
             >
               {t(labels.remove)}
             </DropdownMenuItem>
@@ -209,35 +230,17 @@ export function RecipeBookmarkButton({
           if (!open) closeForm();
         }}
       >
-        <Dialog.Portal>
-          <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50" />
-          <Dialog.Viewport
-            ref={fitVisibleViewport}
-            className="fixed inset-0 z-50 overflow-y-auto overscroll-contain"
-          >
-            <div className="grid min-h-full place-items-center p-4">
-              <Dialog.Popup
-                finalFocus={trigger}
-                className="bg-popover text-popover-foreground w-full max-w-sm rounded-lg border p-4 shadow-lg"
-              >
-                <Dialog.Title className="mb-3 text-lg font-semibold">
-                  {t(labels.create)}
-                </Dialog.Title>
-                <CollectionNameForm
-                  pending={busy}
-                  onSubmit={(newName) =>
-                    save.mutate({ viewerId, recipeId, destination: { newName } })
-                  }
-                />
-                {save.isError && (
-                  <p role="alert" className="text-destructive mt-2 text-sm">
-                    {t(labels.changeFailed)}
-                  </p>
-                )}
-              </Dialog.Popup>
-            </div>
-          </Dialog.Viewport>
-        </Dialog.Portal>
+        <DialogContent title={t(labels.create)} finalFocus={trigger}>
+          <CollectionNameForm
+            pending={busy}
+            onSubmit={(newName) => submitSave({ newName })}
+          />
+          {save.isError && (
+            <p role="alert" className="text-destructive mt-2 text-sm">
+              {t(labels.changeFailed)}
+            </p>
+          )}
+        </DialogContent>
       </Dialog.Root>
       {(status.isError || collections.isError) && (
         <p role="alert" className="text-destructive text-sm">
@@ -248,7 +251,7 @@ export function RecipeBookmarkButton({
         {t(
           busy
             ? labels.saving
-            : item
+            : saved
               ? labels.savedBookmark
               : labels.saveBookmark,
         )}

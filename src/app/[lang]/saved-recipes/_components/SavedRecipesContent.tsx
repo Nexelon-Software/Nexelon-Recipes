@@ -1,11 +1,13 @@
 "use client";
 
+import { Dialog } from "@base-ui/react/dialog";
 import { useQuery } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
 import Link from "next/link";
 import { useId, useRef, useState } from "react";
 
 import { Button, buttonVariants } from "~/components/ui/button";
+import { DialogContent } from "~/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -44,6 +46,7 @@ export function SavedRecipesContent({ viewerId }: { viewerId: string }) {
   const [editing, setEditing] = useState<"create" | "rename" | "delete" | null>(
     null,
   );
+  const createButton = useRef<HTMLButtonElement>(null);
   const deleteButton = useRef<HTMLButtonElement>(null);
   const [deleteAction, setDeleteAction] = useState<"move" | "remove">("move");
   const [deleteTarget, setDeleteTarget] = useState("none");
@@ -70,7 +73,6 @@ export function SavedRecipesContent({ viewerId }: { viewerId: string }) {
       setFilter(id);
       setEditing(null);
     },
-    onError: notifyFailure,
   });
   const rename = api.savedRecipe.renameCollection.useMutation({
     onSuccess: async () => {
@@ -185,7 +187,16 @@ export function SavedRecipesContent({ viewerId }: { viewerId: string }) {
         ))}
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={busy} onClick={() => setEditing("create")}>
+        <Button
+          ref={createButton}
+          size="sm"
+          aria-disabled={busy || undefined}
+          onClick={() => {
+            if (busy) return;
+            create.reset();
+            setEditing("create");
+          }}
+        >
           {t(labels.create)}
         </Button>
         {selected && (
@@ -215,17 +226,34 @@ export function SavedRecipesContent({ viewerId }: { viewerId: string }) {
           </>
         )}
       </div>
-      {(editing === "create" || (editing === "rename" && selected)) && (
+      <Dialog.Root
+        open={editing === "create"}
+        disablePointerDismissal
+        onOpenChange={(open) => {
+          if (!open && !busy) setEditing(null);
+        }}
+      >
+        <DialogContent title={t(labels.create)} finalFocus={createButton}>
+          <CollectionNameForm
+            pending={busy}
+            cancelDisabled={busy}
+            onSubmit={(name) => create.mutate({ viewerId, name })}
+          />
+          {create.isError && (
+            <p role="alert" className="text-destructive mt-2 text-sm">
+              {t(labels.changeFailed)}
+            </p>
+          )}
+        </DialogContent>
+      </Dialog.Root>
+      {editing === "rename" && selected && (
         <CollectionNameForm
-          key={editing}
-          initialName={editing === "rename" ? selected?.name : undefined}
+          initialName={selected.name}
           pending={busy}
           onCancel={() => setEditing(null)}
-          onSubmit={(name) => {
-            if (editing === "rename" && selected)
-              rename.mutate({ viewerId, id: selected.id, name });
-            else create.mutate({ viewerId, name });
-          }}
+          onSubmit={(name) =>
+            rename.mutate({ viewerId, id: selected.id, name })
+          }
         />
       )}
       {editing === "delete" && selected && (
