@@ -13,11 +13,13 @@ export function CollectionNameForm({
   pending,
   onSubmit,
   onCancel,
+  cancelDisabled = pending && onCancel !== undefined,
 }: {
   initialName?: string;
   pending: boolean;
   onSubmit: (name: string) => void;
   onCancel?: () => void;
+  cancelDisabled?: boolean;
 }) {
   const { t, lang } = useTranslation();
   const id = useId();
@@ -27,7 +29,7 @@ export function CollectionNameForm({
       type="button"
       size="sm"
       variant="outline"
-      disabled={pending && onCancel !== undefined}
+      disabled={cancelDisabled}
       onClick={onCancel}
     >
       {t(lang.recipes.actions.cancel)}
