@@ -1,5 +1,6 @@
 "use client";
 
+import { Popover } from "@base-ui/react/popover";
 import { Bookmark } from "lucide-react";
 import { useRef, useState } from "react";
 
@@ -152,22 +153,38 @@ export function RecipeBookmarkButton({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      {creating && (
-        <div className="bg-popover text-popover-foreground absolute top-full right-0 z-20 mt-2 w-52 rounded-md border p-3 shadow-md">
-          <CollectionNameForm
-            pending={busy}
-            onCancel={closeForm}
-            onSubmit={(newName) =>
-              save.mutate({ viewerId, recipeId, destination: { newName } })
-            }
-          />
-          {save.isError && (
-            <p role="alert" className="text-destructive mt-2 text-sm">
-              {t(labels.changeFailed)}
-            </p>
-          )}
-        </div>
-      )}
+      <Popover.Root open={creating}>
+        <Popover.Portal>
+          <Popover.Positioner
+            anchor={trigger}
+            align="end"
+            sideOffset={8}
+            collisionPadding={8}
+            collisionAvoidance={{ side: "flip", align: "shift" }}
+            className="z-20 w-52 max-w-(--available-width)"
+          >
+            <Popover.Popup
+              aria-label={t(labels.create)}
+              initialFocus={false}
+              finalFocus={false}
+              className="bg-popover text-popover-foreground max-h-(--available-height) overflow-auto rounded-md border p-3 shadow-md"
+            >
+              <CollectionNameForm
+                pending={busy}
+                onCancel={closeForm}
+                onSubmit={(newName) =>
+                  save.mutate({ viewerId, recipeId, destination: { newName } })
+                }
+              />
+              {save.isError && (
+                <p role="alert" className="text-destructive mt-2 text-sm">
+                  {t(labels.changeFailed)}
+                </p>
+              )}
+            </Popover.Popup>
+          </Popover.Positioner>
+        </Popover.Portal>
+      </Popover.Root>
       {(status.isError ||
         collections.isError ||
         (!creating && (save.isError || remove.isError))) && (
