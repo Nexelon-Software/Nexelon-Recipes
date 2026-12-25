@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { Button, buttonVariants } from "~/components/ui/button";
 import {
@@ -16,6 +16,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
+import { format } from "~/language/lang";
 import useTranslation from "~/language/useTranslation";
 import { localePath } from "~/lib/seo-url";
 import { api } from "~/trpc/react";
@@ -35,6 +43,9 @@ export function SavedRecipesContent({ viewerId }: { viewerId: string }) {
   const [editing, setEditing] = useState<"create" | "rename" | "delete" | null>(
     null,
   );
+  const deleteButton = useRef<HTMLButtonElement>(null);
+  const [deleteAction, setDeleteAction] = useState<"move" | "remove">("move");
+  const [deleteTarget, setDeleteTarget] = useState("none");
   const collections = api.savedRecipe.collections.useQuery({ viewerId });
   const saved = useQuery({
     ...savedRecipeListOptions(
@@ -62,10 +73,15 @@ export function SavedRecipesContent({ viewerId }: { viewerId: string }) {
     },
   });
   const deleteCollection = api.savedRecipe.deleteCollection.useMutation({
-    onSuccess: async () => {
+    onSuccess: async (_, { action }) => {
       await refresh();
-      setFilter(null);
+      setFilter(action.type === "move" ? action.collectionId : "all");
       setEditing(null);
+    },
+    onError: async (error) => {
+      if (error.data?.code === "NOT_FOUND") {
+        await utils.savedRecipe.collections.invalidate({ viewerId });
+      }
     },
   });
   const move = api.savedRecipe.move.useMutation({ onSuccess: refresh });
@@ -73,7 +89,7 @@ export function SavedRecipesContent({ viewerId }: { viewerId: string }) {
   const busy = [create, rename, deleteCollection, move, remove].some(
     (mutation) => mutation.isPending,
   );
-  const failed = [create, rename, deleteCollection, move, remove].some(
+  const failed = [create, rename, move, remove].some(
     (mutation) => mutation.isError,
   );
 
@@ -98,6 +114,17 @@ export function SavedRecipesContent({ viewerId }: { viewerId: string }) {
     (item) => filter === "all" || item.collectionId === filter,
   );
 
+  const deleteTargets = [
+    { value: "none", label: t(labels.uncategorized) },
+    ...collections.data
+      .filter(({ id }) => id !== selected?.id)
+      .map(({ id, name }) => ({ value: String(id), label: name })),
+  ];
+  const currentTarget = deleteTargets.find(
+    ({ value }) => value === deleteTarget,
+  );
+  const removingItems = items.length > 0 && deleteAction === "remove";
+
   return (
     <>
       <div
@@ -114,11 +141,12 @@ export function SavedRecipesContent({ viewerId }: { viewerId: string }) {
             key={entry.id ?? "none"}
             size="sm"
             variant={filter === entry.id ? "secondary" : "outline"}
+            className="max-w-full"
             aria-pressed={filter === entry.id}
             disabled={busy}
             onClick={() => chooseFilter(entry.id)}
           >
-            {entry.name}
+            <span className="truncate">{entry.name}</span>
           </Button>
         ))}
       </div>
@@ -140,7 +168,13 @@ export function SavedRecipesContent({ viewerId }: { viewerId: string }) {
               size="sm"
               variant="outline"
               disabled={busy}
-              onClick={() => setEditing("delete")}
+              ref={deleteButton}
+              onClick={() => {
+                deleteCollection.reset();
+                setDeleteAction("move");
+                setDeleteTarget("none");
+                setEditing("delete");
+              }}
             >
               {t(labels.delete)}
             </Button>
@@ -161,15 +195,97 @@ export function SavedRecipesContent({ viewerId }: { viewerId: string }) {
         />
       )}
       {editing === "delete" && selected && (
-        <div className="space-y-2 rounded-md border p-3">
-          <p>{t(labels.deleteConfirm)}</p>
+        <fieldset className="min-w-0 space-y-3 rounded-md border p-3">
+          <legend className="max-w-full px-1 font-medium wrap-anywhere">
+            {format(t(labels.deleteConfirm), { name: selected.name })}
+          </legend>
+          <p>
+            {format(t(labels.deleteItemCount), {
+              count: items.length.toLocaleString(locale),
+            })}
+          </p>
+          {items.length > 0 && (
+            <>
+              <Select
+                disabled={busy}
+                value={deleteAction}
+                onValueChange={(value) => {
+                  if (value !== "move" && value !== "remove") return;
+                  deleteCollection.reset();
+                  setDeleteAction(value);
+                }}
+              >
+                <SelectTrigger aria-label={t(labels.deleteAction)}>
+                  <SelectValue>
+                    {t(removingItems ? labels.deleteItems : labels.moveItems)}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="move">{t(labels.moveItems)}</SelectItem>
+                  <SelectItem value="remove">
+                    {t(labels.deleteItems)}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+              {removingItems ? (
+                <p className="text-muted-foreground text-sm">
+                  {t(labels.keepOriginals)}
+                </p>
+              ) : (
+                <Select
+                  items={deleteTargets}
+                  disabled={busy}
+                  value={currentTarget?.value ?? null}
+                  onValueChange={(value) => {
+                    if (value === null) return;
+                    deleteCollection.reset();
+                    setDeleteTarget(value);
+                  }}
+                >
+                  <SelectTrigger aria-label={t(labels.moveTo)}>
+                    <SelectValue placeholder={t(labels.chooseTarget)} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {deleteTargets.map(({ value, label }) => (
+                      <SelectItem key={value} value={value}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </>
+          )}
+          {deleteCollection.isError && (
+            <p role="alert" className="text-destructive">
+              {t(
+                !currentTarget && !removingItems
+                  ? labels.targetMissing
+                  : labels.changeFailed,
+              )}
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
             <Button
               variant="destructive"
               size="sm"
-              disabled={busy}
+              disabled={
+                busy || (items.length > 0 && !removingItems && !currentTarget)
+              }
               onClick={() =>
-                deleteCollection.mutate({ viewerId, id: selected.id })
+                deleteCollection.mutate({
+                  viewerId,
+                  id: selected.id,
+                  action: removingItems
+                    ? { type: "remove" }
+                    : {
+                        type: "move",
+                        collectionId:
+                          items.length === 0 || deleteTarget === "none"
+                            ? null
+                            : Number(deleteTarget),
+                      },
+                })
               }
             >
               {t(labels.delete)}
@@ -178,12 +294,15 @@ export function SavedRecipesContent({ viewerId }: { viewerId: string }) {
               variant="outline"
               size="sm"
               disabled={busy}
-              onClick={() => setEditing(null)}
+              onClick={() => {
+                setEditing(null);
+                deleteButton.current?.focus();
+              }}
             >
               {t(lang.recipes.actions.cancel)}
             </Button>
           </div>
-        </div>
+        </fieldset>
       )}
       {failed && (
         <p role="alert" className="text-destructive">

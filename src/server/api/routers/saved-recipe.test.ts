@@ -128,6 +128,7 @@ void test(
       const a = { viewerId: "owner" };
       const b = { viewerId: "other" };
       const uncategorized = { collectionId: null };
+      const moveToUncategorized = { type: "move", ...uncategorized } as const;
 
       await db.insert(schema.user).values([
         { id: "owner", name: "Owner", email: "owner@example.test" },
@@ -198,7 +199,11 @@ void test(
         { code: "NOT_FOUND" },
       );
       await assert.rejects(
-        owner.deleteCollection({ ...a, id: otherCollection.id }),
+        owner.deleteCollection({
+          ...a,
+          id: otherCollection.id,
+          action: moveToUncategorized,
+        }),
         { code: "NOT_FOUND" },
       );
       await assert.rejects(
@@ -285,7 +290,60 @@ void test(
       await assert.rejects(otherRecipes.getById({ id: 2 }), {
         code: "NOT_FOUND",
       });
-      await other.deleteCollection({ ...b, id: otherCollection.id });
+      const destination = await other.createCollection({
+        ...b,
+        name: "Destination",
+      });
+      const missing = await other.createCollection({ ...b, name: "Empty" });
+      const removeItems = { type: "remove" } as const;
+      await other.deleteCollection({
+        ...b,
+        id: missing.id,
+        action: removeItems,
+      });
+      assert.ok(
+        !(await other.collections(b)).some(({ id }) => id === missing.id),
+      );
+      for (const [collectionId, code] of [
+        [missing.id, "NOT_FOUND"],
+        [privateItem.collectionId, "NOT_FOUND"],
+        [otherCollection.id, "BAD_REQUEST"],
+      ] as const) {
+        await assert.rejects(
+          other.deleteCollection({
+            ...b,
+            id: otherCollection.id,
+            action: { type: "move", collectionId },
+          }),
+          { code },
+        );
+        assert.ok(
+          (await other.collections(b)).some(
+            ({ id }) => id === otherCollection.id,
+          ),
+        );
+        assert.deepEqual(await other.list(b), [
+          { ...unavailable, collectionId: otherCollection.id },
+        ]);
+      }
+
+      await other.deleteCollection({
+        ...b,
+        id: otherCollection.id,
+        action: { type: "move", collectionId: destination.id },
+      });
+      assert.deepEqual(await other.list(b), [
+        { ...unavailable, collectionId: destination.id },
+      ]);
+      assert.deepEqual(await other.collections(b), [
+        { id: destination.id, name: "Destination" },
+      ]);
+      await other.deleteCollection({
+        ...b,
+        id: destination.id,
+        action: moveToUncategorized,
+      });
+      assert.deepEqual(await other.collections(b), []);
       assert.deepEqual(await other.list(b), [
         { ...unavailable, collectionId: null },
       ]);
@@ -302,6 +360,28 @@ void test(
           name: "Private replacement title",
         },
       ]);
+      const incoming = await other.createCollection({
+        ...b,
+        name: "Incoming save",
+      });
+      const [save, deleteDuringSave] = await Promise.allSettled([
+        other.save({
+          ...publicInput,
+          destination: { collectionId: incoming.id },
+        }),
+        other.deleteCollection({
+          ...b,
+          id: incoming.id,
+          action: moveToUncategorized,
+        }),
+      ]);
+      assert.equal(deleteDuringSave.status, "fulfilled");
+      if (save.status === "rejected") {
+        assert.ok(save.reason instanceof TRPCError);
+        assert.equal(save.reason.code, "NOT_FOUND");
+      }
+      assert.equal((await other.status(publicInput))?.collectionId, null);
+
       await ownerRecipes.delete({ id: 2 });
       assert.deepEqual(await other.list(b), [
         { ...unavailable, collectionId: null },
@@ -328,7 +408,11 @@ void test(
       });
       const [move, deletion] = await Promise.allSettled([
         other.move({ ...b, id: first.id, collectionId: raceCollection.id }),
-        other.deleteCollection({ ...b, id: raceCollection.id }),
+        other.deleteCollection({
+          ...b,
+          id: raceCollection.id,
+          action: moveToUncategorized,
+        }),
       ]);
       assert.equal(deletion.status, "fulfilled");
       if (move.status === "rejected") {
@@ -351,7 +435,44 @@ void test(
       assert.deepEqual(await other.list(b), [
         { ...unavailable, collectionId: finalCollection.id },
       ]);
-      await other.remove({ ...b, id: first.id });
+      const reverse = await other.createCollection({
+        ...b,
+        name: "Reverse target",
+      });
+      const oppositeTransfers = await Promise.allSettled([
+        other.deleteCollection({
+          ...b,
+          id: finalCollection.id,
+          action: { type: "move", collectionId: reverse.id },
+        }),
+        other.deleteCollection({
+          ...b,
+          id: reverse.id,
+          action: { type: "move", collectionId: finalCollection.id },
+        }),
+      ]);
+      assert.equal(
+        oppositeTransfers.filter(({ status }) => status === "fulfilled").length,
+        1,
+      );
+      const rejectedTransfer = oppositeTransfers.find(
+        ({ status }) => status === "rejected",
+      );
+      assert.ok(rejectedTransfer?.status === "rejected");
+      const transferError: unknown = rejectedTransfer.reason;
+      assert.ok(transferError instanceof TRPCError);
+      assert.equal(transferError.code, "NOT_FOUND");
+      const [remaining] = await other.collections(b);
+      assert.ok(remaining);
+      assert.deepEqual(await other.list(b), [
+        { ...unavailable, collectionId: remaining.id },
+      ]);
+      await other.deleteCollection({
+        ...b,
+        id: remaining.id,
+        action: removeItems,
+      });
+      assert.deepEqual(await other.collections(b), []);
       assert.deepEqual(await other.list(b), []);
 
       await ownerRecipes.delete({ id: 1 });
@@ -375,6 +496,24 @@ void test(
             recipeId === 1 &&
             name === "Edited in fixture",
         ),
+      );
+      await owner.deleteCollection({
+        ...a,
+        id: privateItem.collectionId,
+        action: removeItems,
+      });
+      assert.deepEqual(await owner.collections(a), []);
+      assert.deepEqual(await owner.list(a), [
+        {
+          id: ownPublic.id,
+          recipeId: null,
+          collectionId: null,
+          name: "Original public title",
+        },
+      ]);
+      assert.equal(
+        (await ownerRecipes.getById({ id: 1 })).name,
+        "Edited in fixture",
       );
     } finally {
       await client.end({ timeout: 1 });

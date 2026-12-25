@@ -183,22 +183,44 @@ export const savedRecipeRouter = createTRPCRouter({
     }),
 
   deleteCollection: savedRecipeProcedure
-    .input(z.object({ id }))
+    .input(
+      z.object({
+        id,
+        action: z.discriminatedUnion("type", [
+          z.object({ type: z.literal("move"), collectionId }),
+          z.object({ type: z.literal("remove") }),
+        ]),
+      }),
+    )
     .mutation(({ ctx, input }) =>
       ctx.db.transaction(async (tx) => {
-        await lockCollection(tx, ctx.userId, input.id);
-        await tx
-          .update(savedRecipes)
-          .set({ collectionId: null })
-          .where(
-            and(
-              eq(savedRecipes.userId, ctx.userId),
-              eq(savedRecipes.collectionId, input.id),
-            ),
-          );
+        const { id, action } = input;
+        const target = action.type === "move" ? action.collectionId : null;
+        if (target === id) throw new TRPCError({ code: "BAD_REQUEST" });
+
+        // Opposite transfers must acquire their collection locks in the same order.
+        const lockIds =
+          target === null ? [id] : [id, target].sort((a, b) => a - b);
+        for (const lockId of lockIds) {
+          await lockCollection(tx, ctx.userId, lockId);
+        }
+
+        const sourceItems = and(
+          eq(savedRecipes.userId, ctx.userId),
+          eq(savedRecipes.collectionId, id),
+        );
+        if (action.type === "move") {
+          await tx
+            .update(savedRecipes)
+            .set({ collectionId: action.collectionId })
+            .where(sourceItems);
+        } else {
+          await tx.delete(savedRecipes).where(sourceItems);
+        }
+
         await tx
           .delete(recipeCollections)
-          .where(ownedCollection(ctx.userId, input.id));
+          .where(ownedCollection(ctx.userId, id));
       }),
     ),
 
