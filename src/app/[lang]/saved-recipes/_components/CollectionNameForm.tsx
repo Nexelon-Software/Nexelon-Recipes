@@ -1,5 +1,6 @@
 "use client";
 
+import { Dialog } from "@base-ui/react/dialog";
 import { useId, useState } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -16,11 +17,22 @@ export function CollectionNameForm({
   initialName?: string;
   pending: boolean;
   onSubmit: (name: string) => void;
-  onCancel: () => void;
+  onCancel?: () => void;
 }) {
   const { t, lang } = useTranslation();
   const id = useId();
   const [name, setName] = useState(initialName);
+  const cancelButton = (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      disabled={pending && onCancel !== undefined}
+      onClick={onCancel}
+    >
+      {t(lang.recipes.actions.cancel)}
+    </Button>
+  );
 
   return (
     <form
@@ -33,7 +45,7 @@ export function CollectionNameForm({
       <Label htmlFor={id}>{t(lang.savedRecipes.collectionName)}</Label>
       <Input
         id={id}
-        autoFocus
+        autoFocus={onCancel !== undefined}
         required
         maxLength={100}
         value={name}
@@ -43,15 +55,7 @@ export function CollectionNameForm({
         <Button type="submit" size="sm" disabled={pending || !name.trim()}>
           {t(lang.savedRecipes.save)}
         </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={pending}
-          onClick={onCancel}
-        >
-          {t(lang.recipes.actions.cancel)}
-        </Button>
+        {onCancel ? cancelButton : <Dialog.Close render={cancelButton} />}
       </div>
     </form>
   );

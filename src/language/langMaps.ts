@@ -336,6 +336,10 @@ export const langMaps = {
       none: "recipes.form.none",
     },
   },
+  notifications: {
+    title: "notifications.title",
+    close: "notifications.close",
+  },
   savedRecipes: {
     title: "savedRecipes.title",
     saveBookmark: "savedRecipes.saveBookmark",
@@ -364,6 +368,13 @@ export const langMaps = {
     empty: "savedRecipes.empty",
     loadFailed: "savedRecipes.loadFailed",
     changeFailed: "savedRecipes.changeFailed",
+    recipeSaved: "savedRecipes.recipeSaved",
+    recipeMoved: "savedRecipes.recipeMoved",
+    recipeRemoved: "savedRecipes.recipeRemoved",
+    collectionCreated: "savedRecipes.collectionCreated",
+    collectionCreatedWithRecipe: "savedRecipes.collectionCreatedWithRecipe",
+    collectionRenamed: "savedRecipes.collectionRenamed",
+    collectionDeleted: "savedRecipes.collectionDeleted",
   },
 } as const;
 
