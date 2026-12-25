@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Check, Copy, KeyRound, Pencil, Trash2, X } from "lucide-react";
 import Link from "next/link";
-import { toast } from "sonner";
+import { toast } from "~/lib/toast";
 
 import { Badge } from "~/components/ui/badge";
 import { Button, buttonVariants } from "~/components/ui/button";

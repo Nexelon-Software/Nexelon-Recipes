@@ -1,6 +1,6 @@
 "use client";
 
-import { Popover } from "@base-ui/react/popover";
+import { Dialog } from "@base-ui/react/dialog";
 import { Bookmark } from "lucide-react";
 import { useRef, useState } from "react";
 
@@ -15,10 +15,33 @@ import {
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 import useTranslation from "~/language/useTranslation";
+import { toast } from "~/lib/toast";
 import { cn } from "~/lib/utils";
 import { api } from "~/trpc/react";
 
 import { CollectionNameForm } from "../../saved-recipes/_components/CollectionNameForm";
+
+function fitVisibleViewport(element: HTMLDivElement | null) {
+  const viewport = window.visualViewport;
+  if (!element || !viewport) return;
+
+  // The keyboard can shrink or pan the visual viewport without resizing the page.
+  function update() {
+    if (!element || !viewport) return;
+    element.style.top = `${viewport.offsetTop}px`;
+    element.style.left = `${viewport.offsetLeft}px`;
+    element.style.width = `${viewport.width}px`;
+    element.style.height = `${viewport.height}px`;
+  }
+
+  update();
+  viewport.addEventListener("resize", update);
+  viewport.addEventListener("scroll", update);
+  return () => {
+    viewport.removeEventListener("resize", update);
+    viewport.removeEventListener("scroll", update);
+  };
+}
 
 export function RecipeBookmarkButton({
   recipeId,
@@ -32,27 +55,51 @@ export function RecipeBookmarkButton({
   const utils = api.useUtils();
   const trigger = useRef<HTMLButtonElement>(null);
   const openingForm = useRef(false);
+  const activeForm = useRef<symbol | null>(null);
   const [creating, setCreating] = useState(false);
   const status = api.savedRecipe.status.useQuery({ viewerId, recipeId });
   const collections = api.savedRecipe.collections.useQuery({ viewerId });
   const save = api.savedRecipe.save.useMutation({
-    onSuccess: async () => {
+    onMutate: ({ destination }) => ({
+      form: "newName" in destination ? activeForm.current : null,
+      moved:
+        "collectionId" in destination &&
+        !!status.data &&
+        status.data.collectionId !== destination.collectionId,
+    }),
+    onSuccess: async (_, { destination }, submitted) => {
+      if (submitted?.form && submitted.form === activeForm.current) closeForm();
+      toast.success(
+        t(
+          "newName" in destination
+            ? labels.collectionCreatedWithRecipe
+            : submitted?.moved
+              ? labels.recipeMoved
+              : labels.recipeSaved,
+        ),
+      );
       await utils.savedRecipe.invalidate();
-      if (creating) closeForm();
+    },
+    onError: (_, __, submitted) => {
+      if (!submitted?.form || submitted.form !== activeForm.current) {
+        toast.error(t(labels.changeFailed));
+      }
     },
   });
   const remove = api.savedRecipe.remove.useMutation({
     onSuccess: async () => {
+      toast.success(t(labels.recipeRemoved));
       await utils.savedRecipe.invalidate();
     },
+    onError: () => toast.error(t(labels.changeFailed)),
   });
   const item = status.data;
   const label = t(item ? labels.savedBookmark : labels.saveBookmark);
   const busy = save.isPending || remove.isPending;
 
   function closeForm() {
+    activeForm.current = null;
     setCreating(false);
-    trigger.current?.focus();
   }
 
   return (
@@ -138,6 +185,8 @@ export function RecipeBookmarkButton({
           <DropdownMenuItem
             onSelect={() => {
               openingForm.current = true;
+              save.reset();
+              activeForm.current = Symbol();
               setCreating(true);
             }}
           >
@@ -153,47 +202,46 @@ export function RecipeBookmarkButton({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <Popover.Root open={creating}>
-        <Popover.Portal>
-          <Popover.Positioner
-            anchor={trigger}
-            align="end"
-            sideOffset={8}
-            collisionPadding={8}
-            collisionAvoidance={{ side: "flip", align: "shift" }}
-            className="z-20 w-52 max-w-(--available-width)"
+      <Dialog.Root
+        open={creating}
+        disablePointerDismissal
+        onOpenChange={(open) => {
+          if (!open) closeForm();
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50" />
+          <Dialog.Viewport
+            ref={fitVisibleViewport}
+            className="fixed inset-0 z-50 overflow-y-auto overscroll-contain"
           >
-            <Popover.Popup
-              aria-label={t(labels.create)}
-              initialFocus={false}
-              finalFocus={false}
-              className="bg-popover text-popover-foreground max-h-(--available-height) overflow-auto rounded-md border p-3 shadow-md"
-            >
-              <CollectionNameForm
-                pending={busy}
-                onCancel={closeForm}
-                onSubmit={(newName) =>
-                  save.mutate({ viewerId, recipeId, destination: { newName } })
-                }
-              />
-              {save.isError && (
-                <p role="alert" className="text-destructive mt-2 text-sm">
-                  {t(labels.changeFailed)}
-                </p>
-              )}
-            </Popover.Popup>
-          </Popover.Positioner>
-        </Popover.Portal>
-      </Popover.Root>
-      {(status.isError ||
-        collections.isError ||
-        (!creating && (save.isError || remove.isError))) && (
+            <div className="grid min-h-full place-items-center p-4">
+              <Dialog.Popup
+                finalFocus={trigger}
+                className="bg-popover text-popover-foreground w-full max-w-sm rounded-lg border p-4 shadow-lg"
+              >
+                <Dialog.Title className="mb-3 text-lg font-semibold">
+                  {t(labels.create)}
+                </Dialog.Title>
+                <CollectionNameForm
+                  pending={busy}
+                  onSubmit={(newName) =>
+                    save.mutate({ viewerId, recipeId, destination: { newName } })
+                  }
+                />
+                {save.isError && (
+                  <p role="alert" className="text-destructive mt-2 text-sm">
+                    {t(labels.changeFailed)}
+                  </p>
+                )}
+              </Dialog.Popup>
+            </div>
+          </Dialog.Viewport>
+        </Dialog.Portal>
+      </Dialog.Root>
+      {(status.isError || collections.isError) && (
         <p role="alert" className="text-destructive text-sm">
-          {t(
-            status.isError || collections.isError
-              ? labels.loadFailed
-              : labels.changeFailed,
-          )}
+          {t(labels.loadFailed)}
         </p>
       )}
       <span className="sr-only" role="status">

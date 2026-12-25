@@ -338,6 +338,10 @@
       "none": "Žiadna"
     }
   },
+  "notifications": {
+    "title": "Oznámenia",
+    "close": "Zavrieť oznámenie"
+  },
   "savedRecipes": {
     "title": "Uložené recepty",
     "saveBookmark": "Uložiť recept",
@@ -365,6 +369,13 @@
     "unavailable": "Nedostupný recept",
     "empty": "Zatiaľ tu nie sú žiadne uložené recepty.",
     "loadFailed": "Uložené recepty alebo kolekcie sa nepodarilo načítať.",
-    "changeFailed": "Zmenu sa nepodarilo uložiť."
+    "changeFailed": "Zmenu sa nepodarilo uložiť.",
+    "recipeSaved": "Recept je uložený.",
+    "recipeMoved": "Uložený recept je presunutý.",
+    "recipeRemoved": "Záložka je odstránená.",
+    "collectionCreated": "Kolekcia je vytvorená.",
+    "collectionCreatedWithRecipe": "Kolekcia je vytvorená a recept je v nej uložený.",
+    "collectionRenamed": "Kolekcia je premenovaná.",
+    "collectionDeleted": "Kolekcia je zmazaná."
   }
 }

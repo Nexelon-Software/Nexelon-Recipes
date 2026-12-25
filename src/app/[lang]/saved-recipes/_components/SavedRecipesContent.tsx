@@ -26,6 +26,7 @@ import {
 import { format } from "~/language/lang";
 import useTranslation from "~/language/useTranslation";
 import { localePath } from "~/lib/seo-url";
+import { toast } from "~/lib/toast";
 import { api } from "~/trpc/react";
 
 import { CollectionNameForm } from "./CollectionNameForm";
@@ -59,38 +60,71 @@ export function SavedRecipesContent({ viewerId }: { viewerId: string }) {
   const refresh = async () => {
     await utils.savedRecipe.invalidate();
   };
+  const notifyFailure = () => {
+    toast.error(t(labels.changeFailed));
+  };
   const create = api.savedRecipe.createCollection.useMutation({
     onSuccess: async ({ id }) => {
+      toast.success(t(labels.collectionCreated));
       await refresh();
       setFilter(id);
       setEditing(null);
     },
+    onError: notifyFailure,
   });
   const rename = api.savedRecipe.renameCollection.useMutation({
     onSuccess: async () => {
+      toast.success(t(labels.collectionRenamed));
       await refresh();
       setEditing(null);
     },
+    onError: notifyFailure,
   });
   const deleteCollection = api.savedRecipe.deleteCollection.useMutation({
     onSuccess: async (_, { action }) => {
+      toast.success(t(labels.collectionDeleted));
       await refresh();
       setFilter(action.type === "move" ? action.collectionId : "all");
       setEditing(null);
     },
-    onError: async (error) => {
-      if (error.data?.code === "NOT_FOUND") {
-        await utils.savedRecipe.collections.invalidate({ viewerId });
+    onError: async (error, { id }) => {
+      if (error.data?.code !== "NOT_FOUND") {
+        notifyFailure();
+        return;
+      }
+
+      // NOT_FOUND can mean that either the source or the move target vanished.
+      await utils.savedRecipe.collections.invalidate({ viewerId });
+      const currentCollections = utils.savedRecipe.collections.getData({
+        viewerId,
+      });
+      if (
+        currentCollections &&
+        !currentCollections.some((entry) => entry.id === id)
+      ) {
+        setFilter("all");
+        setEditing(null);
+        notifyFailure();
+        await utils.savedRecipe.list.invalidate({ viewerId });
       }
     },
   });
-  const move = api.savedRecipe.move.useMutation({ onSuccess: refresh });
-  const remove = api.savedRecipe.remove.useMutation({ onSuccess: refresh });
+  const move = api.savedRecipe.move.useMutation({
+    onSuccess: () => {
+      toast.success(t(labels.recipeMoved));
+      return refresh();
+    },
+    onError: notifyFailure,
+  });
+  const remove = api.savedRecipe.remove.useMutation({
+    onSuccess: () => {
+      toast.success(t(labels.recipeRemoved));
+      return refresh();
+    },
+    onError: notifyFailure,
+  });
   const busy = [create, rename, deleteCollection, move, remove].some(
     (mutation) => mutation.isPending,
-  );
-  const failed = [create, rename, move, remove].some(
-    (mutation) => mutation.isError,
   );
 
   function chooseFilter(next: typeof filter) {
@@ -256,7 +290,7 @@ export function SavedRecipesContent({ viewerId }: { viewerId: string }) {
               )}
             </>
           )}
-          {deleteCollection.isError && (
+          {deleteCollection.error?.data?.code === "NOT_FOUND" && (
             <p role="alert" className="text-destructive">
               {t(
                 !currentTarget && !removingItems
@@ -303,11 +337,6 @@ export function SavedRecipesContent({ viewerId }: { viewerId: string }) {
             </Button>
           </div>
         </fieldset>
-      )}
-      {failed && (
-        <p role="alert" className="text-destructive">
-          {t(labels.changeFailed)}
-        </p>
       )}
       {items.length === 0 ? (
         <p className="text-muted-foreground">{t(labels.empty)}</p>

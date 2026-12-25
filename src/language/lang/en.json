@@ -334,6 +334,10 @@
       "none": "None"
     }
   },
+  "notifications": {
+    "title": "Notifications",
+    "close": "Dismiss notification"
+  },
   "savedRecipes": {
     "title": "Saved recipes",
     "saveBookmark": "Save recipe",
@@ -361,6 +365,13 @@
     "unavailable": "Unavailable recipe",
     "empty": "No saved recipes here yet.",
     "loadFailed": "Could not load saved recipes or collections.",
-    "changeFailed": "Could not save your change."
+    "changeFailed": "Could not save your change.",
+    "recipeSaved": "Recipe saved.",
+    "recipeMoved": "Saved recipe moved.",
+    "recipeRemoved": "Bookmark removed.",
+    "collectionCreated": "Collection created.",
+    "collectionCreatedWithRecipe": "Collection created and recipe added.",
+    "collectionRenamed": "Collection renamed.",
+    "collectionDeleted": "Collection deleted."
   }
 }
