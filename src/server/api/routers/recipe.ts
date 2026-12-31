@@ -22,7 +22,12 @@ import {
   normalizeForSearch,
   publicRecipePageInput,
 } from "./recipe/public-page";
-import { hasNutritionValues, RecipeInputSchema } from "./recipe/schemas";
+import {
+  hasNutritionValues,
+  RecipeInputSchema,
+  RecipeUpdateSchema,
+  type RecipeUpdate,
+} from "./recipe/schemas";
 
 type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -38,14 +43,11 @@ function withSortOrder<T extends { sortOrder?: number }>(
 async function insertChildRows(
   tx: DbTransaction,
   recipeId: number,
-  input: z.infer<typeof RecipeInputSchema>,
+  input: RecipeUpdate,
 ) {
-  const ingredients = withSortOrder(input.ingredients);
-  const steps = withSortOrder(input.steps);
-
-  if (ingredients.length > 0) {
+  if (input.ingredients?.length) {
     await tx.insert(recipeIngredients).values(
-      ingredients.map((ingredient) => ({
+      withSortOrder(input.ingredients).map((ingredient) => ({
         recipeId,
         name: ingredient.name,
         amount: ingredient.amount,
@@ -55,9 +57,9 @@ async function insertChildRows(
     );
   }
 
-  if (steps.length > 0) {
+  if (input.steps?.length) {
     await tx.insert(recipeSteps).values(
-      steps.map((step) => ({
+      withSortOrder(input.steps).map((step) => ({
         recipeId,
         instruction: step.instruction,
         sortOrder: step.sortOrder,
@@ -79,12 +81,16 @@ async function insertChildRows(
 async function replaceChildRows(
   tx: DbTransaction,
   recipeId: number,
-  input: z.infer<typeof RecipeInputSchema>,
+  input: RecipeUpdate,
 ) {
-  await tx
-    .delete(recipeIngredients)
-    .where(eq(recipeIngredients.recipeId, recipeId));
-  await tx.delete(recipeSteps).where(eq(recipeSteps.recipeId, recipeId));
+  if (input.ingredients !== undefined) {
+    await tx
+      .delete(recipeIngredients)
+      .where(eq(recipeIngredients.recipeId, recipeId));
+  }
+  if (input.steps !== undefined) {
+    await tx.delete(recipeSteps).where(eq(recipeSteps.recipeId, recipeId));
+  }
 
   // Preserve existing nutrition when the client omits it (e.g. recipe form).
   if (input.nutrition !== undefined) {
@@ -177,36 +183,34 @@ export async function updateRecipeForUser(
   database: typeof db,
   userId: string,
   recipeId: number,
-  input: z.infer<typeof RecipeInputSchema>,
+  input: RecipeUpdate,
 ): Promise<"ok" | "not_found"> {
-  const existing = await findOwnedRecipe(database, recipeId, userId);
-  if (!existing || existing.deleted) {
-    return "not_found";
-  }
-
-  await database.transaction(async (tx) => {
-    await tx
+  return database.transaction(async (tx) => {
+    const [updated] = await tx
       .update(recipes)
       .set({
         name: input.name,
-        description: input.description,
+        description: input.description === "" ? null : input.description,
         category: input.category,
-        cuisine: input.cuisine,
+        cuisine: input.cuisine === "" ? null : input.cuisine,
         difficulty: input.difficulty,
         prepTimeMinutes: input.prepTimeMinutes,
         cookTimeMinutes: input.cookTimeMinutes,
         servings: input.servings,
-        imageUrl: input.imageUrl,
-        notes: input.notes,
-        sourceUrl: input.sourceUrl,
+        imageUrl: input.imageUrl === "" ? null : input.imageUrl,
+        notes: input.notes === "" ? null : input.notes,
+        sourceUrl: input.sourceUrl === "" ? null : input.sourceUrl,
         visibility: input.visibility,
+        updatedAt: new Date(),
       })
-      .where(eq(recipes.id, recipeId));
+      .where(and(eq(recipes.id, recipeId), eq(recipes.createdById, userId), eq(recipes.deleted, false)))
+      .returning({ id: recipes.id });
+
+    if (!updated) return "not_found";
 
     await replaceChildRows(tx, recipeId, input);
+    return "ok";
   });
-
-  return "ok";
 }
 
 /** Soft-delete: sets `deleted` flag. Does not remove the row. */
@@ -523,7 +527,7 @@ export const recipeRouter = createTRPCRouter({
     .input(
       z.object({
         id: z.number().int().positive(),
-        data: RecipeInputSchema,
+        data: RecipeUpdateSchema,
       }),
     )
     .mutation(async ({ ctx, input }) => {

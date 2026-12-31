@@ -116,15 +116,19 @@ export const recipeApiDocs: ApiDocsDocument = {
     {
       method: "PUT",
       path: "/api/v1/recipes/{id}",
-      summary: "Replace one active recipe (full body).",
+      summary: "Update fields on one active recipe.",
       auth: true,
       requestBody:
-        "`nexelon-recipe` envelope or bare recipe object.",
+        "`nexelon-recipe` envelope or bare recipe object with at least one field to update.",
       response: "`200` — updated `nexelon-recipe` envelope plus `id`.",
       errors: [
         "400 Validation failed",
         "401 Unauthorized",
         "404 Not found (missing, soft-deleted, or not owned)",
+      ],
+      notes: [
+        "Omitted recipe fields keep their current values.",
+        "Send an empty string to clear `notes`, `description`, `cuisine`, `imageUrl`, or `sourceUrl`.",
       ],
     },
     {

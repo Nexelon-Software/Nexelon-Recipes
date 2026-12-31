@@ -23,6 +23,7 @@ import { RecipeViewerActions } from "../_components/RecipeViewerActions";
 import { RecipeFavoriteButton } from "../_components/RecipeFavoriteButton";
 import { RecipeAuthorLink } from "../_components/RecipeAuthorLink";
 import { RecipeDetailSectionCard } from "../_components/RecipeDetailSectionCard";
+import { RecipeSaveNotice } from "../_components/RecipeSaveNotice";
 import { RecipesAppShell } from "../_components/RecipesAppShell";
 import { getRecipesPageContext } from "../_lib/page-data";
 
@@ -101,6 +102,7 @@ export default async function RecipeDetailPage({
               ← {ts(langObj, langMaps.recipes.backToList)}
             </Link>
             <h1 className="text-3xl font-semibold">{recipe.name}</h1>
+            {isOwner ? <RecipeSaveNotice key={recipe.id} recipeId={recipe.id} /> : null}
             {recipe.description ? (
               <p className="text-muted-foreground">{recipe.description}</p>
             ) : null}
