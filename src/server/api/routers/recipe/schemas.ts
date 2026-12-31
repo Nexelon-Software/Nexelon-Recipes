@@ -85,15 +85,17 @@ export function normalizeIngredientAmount(
   return sanitized.length === 0 ? undefined : sanitized;
 }
 
+const requiredText = z.string().trim().min(1, "Enter text");
+
 export const IngredientLineSchema = z.object({
-  name: z.string().min(1),
+  name: requiredText,
   amount: z.string().optional(),
   unit: z.enum(RECIPE_UNITS).optional(),
   sortOrder: z.number().int().optional(),
 });
 
 export const StepLineSchema = z.object({
-  instruction: z.string().min(1),
+  instruction: requiredText,
   sortOrder: z.number().int().optional(),
 });
 
@@ -113,8 +115,8 @@ const optionalUrl = z
   .or(z.literal(""))
   .transform((v) => (v === "" ? undefined : v));
 
-export const RecipeInputSchema = z.object({
-  name: z.string().min(1).max(256),
+const RecipeFieldsSchema = z.object({
+  name: requiredText.max(256),
   description: z.string().optional(),
   category: z.enum(RECIPE_CATEGORIES).optional(),
   difficulty: z.enum(RECIPE_DIFFICULTIES).optional(),
@@ -125,13 +127,37 @@ export const RecipeInputSchema = z.object({
   imageUrl: optionalUrl,
   notes: z.string().optional(),
   sourceUrl: optionalUrl,
-  visibility: z.enum(RECIPE_VISIBILITIES).default("private"),
+  visibility: z.enum(RECIPE_VISIBILITIES),
   ingredients: z.array(IngredientLineSchema).min(1),
   steps: z.array(StepLineSchema).min(1),
   nutrition: NutritionSchema.optional(),
 });
 
+export const RecipeInputSchema = RecipeFieldsSchema.extend({
+  visibility: RecipeFieldsSchema.shape.visibility.default("private"),
+});
+
+const clearableText = (value: string) => (value.trim() === "" ? "" : value);
+const clearableUrl = z
+  .string()
+  .transform(clearableText)
+  .pipe(z.string().url().or(z.literal("")));
+
+export const RecipeUpdateSchema = RecipeFieldsSchema.extend({
+  description: z.string().transform(clearableText),
+  cuisine: z.string().transform(clearableText).pipe(z.string().max(128)),
+  imageUrl: clearableUrl,
+  notes: z.string().transform(clearableText),
+  sourceUrl: clearableUrl,
+})
+  .partial()
+  .refine(
+    (input) => Object.values(input).some((value) => value !== undefined),
+    "Provide at least one recipe field",
+  );
+
 export type RecipeInput = z.infer<typeof RecipeInputSchema>;
+export type RecipeUpdate = z.infer<typeof RecipeUpdateSchema>;
 
 export const RECIPE_JSON_FORMAT = "nexelon-recipe" as const;
 export const RECIPE_JSON_VERSION = 1 as const;
@@ -257,8 +283,7 @@ export function recipeDetailToRecipeInput(
       name: ingredient.name,
       amount: ingredient.amount ?? undefined,
       unit:
-        ingredient.unit &&
-        RECIPE_UNITS.includes(ingredient.unit as RecipeUnit)
+        ingredient.unit && RECIPE_UNITS.includes(ingredient.unit as RecipeUnit)
           ? (ingredient.unit as RecipeUnit)
           : undefined,
       sortOrder: ingredient.sortOrder,
@@ -329,9 +354,7 @@ export function recipeInputsToCollectionEnvelope(inputs: RecipeInput[]) {
     format: RECIPE_COLLECTION_JSON_FORMAT,
     version: RECIPE_JSON_VERSION,
     exportedAt: new Date().toISOString(),
-    recipes: inputs.map(
-      (input) => recipeInputToExportEnvelope(input).recipe,
-    ),
+    recipes: inputs.map((input) => recipeInputToExportEnvelope(input).recipe),
   };
 }
 
@@ -436,7 +459,11 @@ function formatZodIssues(error: z.ZodError): string {
     .join("; ");
 }
 
-export function parseRecipeJsonFile(text: string): RecipeInput {
+function parseRecipeDocument<Output>(
+  text: string,
+  bareSchema: z.ZodType<Output, z.ZodTypeDef, unknown>,
+  envelopeSchema: z.ZodType<Output, z.ZodTypeDef, unknown>,
+): Output {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text) as unknown;
@@ -444,20 +471,34 @@ export function parseRecipeJsonFile(text: string): RecipeInput {
     throw new RecipeJsonParseError("Invalid JSON", "invalid_json");
   }
 
-  const envelopeResult = RecipeJsonEnvelopeSchema.safeParse(parsed);
-  if (envelopeResult.success) {
-    return envelopeResult.data.recipe;
-  }
-
-  const bareResult = RecipeInputSchema.safeParse(parsed);
-  if (bareResult.success) {
-    return bareResult.data;
-  }
-
-  const issues = bareResult.error ?? envelopeResult.error;
+  const isEnvelope =
+    typeof parsed === "object" &&
+    parsed !== null &&
+    "format" in parsed &&
+    (parsed.format === RECIPE_JSON_FORMAT || "recipe" in parsed);
+  const result = (isEnvelope ? envelopeSchema : bareSchema).safeParse(parsed);
+  if (result.success) return result.data;
   throw new RecipeJsonParseError(
-    formatZodIssues(issues),
+    formatZodIssues(result.error),
     "validation_failed",
+  );
+}
+
+export function parseRecipeJsonFile(text: string): RecipeInput {
+  return parseRecipeDocument(
+    text,
+    RecipeInputSchema,
+    RecipeJsonEnvelopeSchema.transform(({ recipe }) => recipe),
+  );
+}
+
+export function parseRecipeUpdateJsonFile(text: string): RecipeUpdate {
+  return parseRecipeDocument(
+    text,
+    RecipeUpdateSchema,
+    RecipeJsonEnvelopeSchema.extend({ recipe: RecipeUpdateSchema }).transform(
+      ({ recipe }) => recipe,
+    ),
   );
 }
 
@@ -480,9 +521,8 @@ export function parseRecipeCollectionJsonFile(text: string): RecipeInput[] {
     return arrayResult.data;
   }
 
-  const issues = arrayResult.error ?? envelopeResult.error;
-  throw new RecipeJsonParseError(
-    formatZodIssues(issues),
-    "validation_failed",
-  );
+  const issues = Array.isArray(parsed)
+    ? arrayResult.error
+    : envelopeResult.error;
+  throw new RecipeJsonParseError(formatZodIssues(issues), "validation_failed");
 }

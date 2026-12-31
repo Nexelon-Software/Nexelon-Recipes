@@ -15,10 +15,12 @@ import {
   RecipeJsonParseError,
   parseRecipeCollectionJsonFile,
   parseRecipeJsonFile,
+  parseRecipeUpdateJsonFile,
   recipeDetailToRecipeInput,
   recipeInputToExportEnvelope,
   type RecipeDetailForInput,
   type RecipeInput,
+  type RecipeUpdate,
 } from "~/server/api/routers/recipe/schemas";
 import { db } from "~/server/db";
 import { recipeIngredients, recipes, recipeSteps } from "~/server/db/schema";
@@ -118,13 +120,14 @@ export async function getRecipeForApiUser(
   return recipeRowToApiDocument(row);
 }
 
-function parseBodyRecipe(
+function parseBodyRecipe<T extends RecipeUpdate>(
   bodyText: string,
+  parse: (text: string) => T,
 ):
-  | { input: RecipeInput; error?: undefined }
+  | { input: T; error?: undefined }
   | { input?: undefined; error: NextResponse } {
   try {
-    return { input: parseRecipeJsonFile(bodyText) };
+    return { input: parse(bodyText) };
   } catch (error) {
     if (error instanceof RecipeJsonParseError) {
       return { error: jsonError(400, error.message) };
@@ -137,7 +140,7 @@ export async function createRecipeFromApiBody(
   userId: string,
   bodyText: string,
 ) {
-  const parsed = parseBodyRecipe(bodyText);
+  const parsed = parseBodyRecipe(bodyText, parseRecipeJsonFile);
   if (parsed.error) {
     return { error: parsed.error, response: null };
   }
@@ -162,7 +165,7 @@ export async function updateRecipeFromApiBody(
   recipeId: number,
   bodyText: string,
 ) {
-  const parsed = parseBodyRecipe(bodyText);
+  const parsed = parseBodyRecipe(bodyText, parseRecipeUpdateJsonFile);
   if (parsed.error) {
     return { error: parsed.error, response: null };
   }
